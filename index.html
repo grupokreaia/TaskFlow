@@ -281,6 +281,8 @@ async function savePw(){const a=$('#pw1').value,b=$('#pw2').value,e=$('#e');e.st
  const q=await sb.rpc('password_changed');if(q.error){e.textContent='Se cambió la contraseña, pero no se pudo confirmar. Intenta de nuevo.';return}
  me.must_change_password=false;delete $('#modal').dataset.pw;closeM();toast('✅ Contraseña actualizada');loadAll()}
 const dniOk=v=>/^[0-9]{8}$/.test(v);
+/* Administrador Maestro = dueño de la app (profiles.is_master). Solo existe uno y solo él puede modificar sus propios datos. */
+const isMasterUser=u=>!!(u&&u.is_master),iAmMaster=()=>isMasterUser(me);
 const dniIn=(id,v,x)=>`<input ${id?`id="${id}" `:''}${x||''} type="text" inputmode="numeric" maxlength="8" autocomplete="off" value="${esc(v||'')}" oninput="this.value=this.value.replace(/\\D/g,'')">`;
 function loginMode(ev){ev.preventDefault();const i=$('#u'),old=i.dataset.old!=='1';i.dataset.old=old?'1':'';i.maxLength=old?64:8;i.inputMode=old?'text':'numeric';i.value='';$('#ul').textContent=old?'Usuario':'DNI';$('#ulk').textContent=old?'Volver a entrar con mi DNI':'Mi DNI aún no está registrado';$('#e').textContent='';i.focus()}
 async function login(){const old=$('#u').dataset.old==='1',u=$('#u').value.trim().toLowerCase(),e=$('#e'),pw=$('#p').value;if(!u){e.textContent=old?'Escribe tu usuario':'Escribe tu DNI';return}
@@ -360,10 +362,12 @@ function blockAsk(id){showM(`<h2>⏸ Pausar tarea</h2><p style="color:var(--mut)
 async function block(id){const r=$('#r').value.trim(),t=T(id);if(!r){$('#e').textContent='Debes indicar el motivo';return}
  if(t&&canAct(t)&&t.status==='doing')await upd(id,{status:'blocked',blocked_at:Date.now(),block_reason:r});closeM()}
 function resume(id){const t=T(id);if(t&&canAct(t)&&t.status==='blocked')upd(id,{status:'doing',resumed_at:Date.now()})}
-function team(){showM(`<h2>Colaboradores</h2>${users.map(u=>{const m=tasks.filter(t=>t.owner===u.username);return`<div class="ur ${u.active===false?'off':''}">${av(u)}<div style="flex:1"><b>${esc(u.name)}</b><div style="font-size:12px;color:var(--mut)">@${esc(u.username)}${u.cargo?' · '+esc(u.cargo):''}${u.role==='admin'?' · admin':` · ${m.filter(t=>t.status==='done').length}/${m.length} terminadas`}${anm(u)}${u.active===false?' · <span class="badge">Inactivo</span>':''}</div></div><button class="btn s" onclick="editU('${u.username}')">Ver / Editar</button></div>`}).join('')}
- <h2 style="margin-top:18px">Agregar colaborador</h2><label>Nombre</label><input id="n"><label>DNI (8 dígitos, será su usuario de acceso)</label>${dniIn('dni','')}<label>Cargo</label><input id="cg" maxlength="80"><label>Usuario interno (opcional; si lo dejas vacío se usa el DNI)</label><input id="u" autocapitalize="none">
- <label>Contraseña temporal (6+ caracteres)</label><div style="display:flex;gap:6px"><input id="p"><button class="btn s" onclick="$('#p').value=gen()">🎲</button></div><div class="meta" style="margin-top:4px">En su primer ingreso el colaborador deberá elegir su propia contraseña.</div>
+function team(){showM(`<h2>Colaboradores</h2>${users.map(u=>{const m=tasks.filter(t=>t.owner===u.username);return`<div class="ur ${u.active===false?'off':''}">${av(u)}<div style="flex:1"><b>${esc(u.name)}</b><div style="font-size:12px;color:var(--mut)">@${esc(u.username)}${u.cargo?' · '+esc(u.cargo):''}${isMasterUser(u)?' · Administrador Maestro':u.role==='admin'?' · Administrador':` · ${m.filter(t=>t.status==='done').length}/${m.length} terminadas`}${anm(u)}${u.active===false?' · <span class="badge">Inactivo</span>':''}</div></div><button class="btn s" onclick="editU('${u.username}')">Ver / Editar</button></div>`}).join('')}
+ <h2 style="margin-top:18px">Agregar colaborador</h2><label>Nombre</label><input id="n"><label>DNI (8 dígitos, será su usuario de acceso)</label>${dniIn('dni','')}
  <label>Área</label><select id="ar"><option value="">Sin área</option>${areas.map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>
+ <label>Cargo</label><input id="cg" maxlength="80">
+ <label>Contraseña temporal (6+ caracteres)</label><div style="display:flex;gap:6px"><input id="p"><button class="btn s" onclick="$('#p').value=gen()">🎲</button></div><div class="meta" style="margin-top:4px">En su primer ingreso el colaborador deberá elegir su propia contraseña.</div>
+ <label>Tipo de usuario</label><select id="tp"><option value="user">Usuario normal</option><option value="admin">Administrador</option></select>
  <label>Color</label><div class="pal" id="pp">${PAL.map(c=>`<span class="sw ${c===pick?'on':''}" style="background:${c}" data-c="${c}" onclick="pick=this.dataset.c;document.querySelectorAll('#pp .sw').forEach(s=>s.classList.toggle('on',s.dataset.c===pick))"></span>`).join('')}</div>
  <div class="err" id="e"></div><div class="row"><button class="btn" onclick="closeM()">Cerrar</button><button class="btn p" onclick="addUser()">Agregar</button></div>`)}
 function areasM(){const rows=areas.map(a=>{const m=users.filter(u=>u.area_id===a.id),ids=m.map(u=>u.username),ts=tasks.filter(t=>ids.includes(t.owner)&&inR(t)),c=s=>ts.filter(t=>t.status===s).length,pc=ts.length?Math.round(c('done')/ts.length*100):0;
@@ -375,18 +379,20 @@ function setArea(id){area=id;filter='all';render()}
 function setFrom(v){from=clampD(v);if(from&&to&&from>to)to=from;render()}
 function setTo(v){to=clampD(v);if(from&&to&&to<from)from=to;render()}
 function clrR(){from='';to='';render()}
-async function addUser(){const n=$('#n').value.trim(),dni=$('#dni').value.trim(),cg=$('#cg').value.trim(),u=($('#u').value.trim()||dni).toLowerCase(),p=$('#p').value;
+async function addUser(){const n=$('#n').value.trim(),dni=$('#dni').value.trim(),cg=$('#cg').value.trim(),u=dni,p=$('#p').value,tp=$('#tp').value==='admin'?'admin':'user';
+ if(!n){$('#e').textContent='El nombre es obligatorio';return}
  if(!dniOk(dni)){$('#e').textContent='El DNI debe tener exactamente 8 dígitos';return}
  if(!cg){$('#e').textContent='El cargo es obligatorio';return}
- if(!n||!/^[a-z0-9._-]+$/.test(u)||p.length<6){$('#e').textContent='Revisa los datos (usuario sin espacios, contraseña de 6+ caracteres)';return}
- if(U(u)){$('#e').textContent='Ese usuario ya existe';return}
+ if(p.length<6){$('#e').textContent='La contraseña debe tener 6 o más caracteres';return}
+ if(U(u)){$('#e').textContent='Ya existe una persona con ese DNI';return}
+ if(tp==='admin'&&!confirm('¿Crear a '+n+' como ADMINISTRADOR?\n\nPodrá ver y modificar a los demás usuarios y entrar a Control administrativo.'))return
  const dq=await sb.from('profile_private').select('user_id').eq('dni',dni);
  if(dq.error){$('#e').textContent='No se pudo verificar el DNI. ¿Ejecutaste la migración 9 en Supabase?';return}
  if((dq.data||[]).length){$('#e').textContent='Ese DNI ya está registrado por otra persona';return}
  const sb2=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'tf2'}});
  const {data,error}=await sb2.auth.signUp({email:u+'@taskflow.app',password:p});
  if(error||!data.user){$('#e').textContent='No se pudo crear'+(error?': '+error.message:'');return}
- const r=await sb.from('profiles').insert({id:data.user.id,username:u,name:n,color:pick,role:'user',area_id:$('#ar').value||null,must_change_password:true});
+ const r=await sb.from('profiles').insert({id:data.user.id,username:u,name:n,color:pick,role:tp,area_id:$('#ar').value||null,must_change_password:true});
  if(r.error){$('#e').textContent='No se pudo guardar el perfil';return}
  const sp=await sb.rpc('set_person',{p_user:data.user.id,p_dni:dni,p_cargo:cg});
  if(sp.error)alert('El colaborador se creó, pero no se pudo guardar su DNI/cargo: '+sp.error.message+'\nSe te pedirá completarlo.');
