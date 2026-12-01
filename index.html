@@ -403,6 +403,7 @@ function editU(u){const x=U(u);if(!x)return;ep=x.color;const ts=tasks.filter(t=>
  <label>Nombre</label><input id="n" value="${esc(x.name)}"><label>DNI (usuario de acceso)</label><div style="display:flex;gap:6px">${dniIn('dni',priv[x.id],priv[x.id]?'readonly':'')}${priv[x.id]?`<button class="btn s" id="dnied" type="button" onclick="unlockDni()" title="Editar DNI" aria-label="Editar DNI" style="color:var(--text);padding:0 12px">${PENCIL}</button>`:''}</div>${priv[x.id]?'<div class="meta" style="margin-top:4px">Bloqueado. Pulsa el lápiz para editarlo.</div>':'<div class="meta" style="margin-top:4px">Aún no tiene DNI registrado: agrégalo.</div>'}
  <label>Área</label><select id="ar"><option value="">Sin área</option>${areas.map(a=>`<option value="${a.id}" ${a.id===x.area_id?'selected':''}>${esc(a.name)}</option>`).join('')}</select>
  <label>Cargo</label><input id="cg" maxlength="80" value="${esc(x.cargo||'')}">
+ <label>Tipo de usuario</label>${isMasterUser(x)?'<select id="tp" disabled><option>Administrador Maestro</option></select>':`<select id="tp" ${x.id===uid?'disabled':''}><option value="user" ${x.role!=='admin'?'selected':''}>Usuario normal</option><option value="admin" ${x.role==='admin'?'selected':''}>Administrador</option></select>`}<div class="meta" style="margin-top:4px">${isMasterUser(x)?'Dueño de la app: su tipo no se puede cambiar.':x.id===uid?'No puedes cambiar tu propio tipo de usuario.':'El Administrador puede ver y modificar a los demás usuarios y entra a Control administrativo.'}</div>
  <label>Color</label><div class="pal" id="ep">${PAL.map(c=>`<span class="sw ${c===ep?'on':''}" style="background:${c}" data-c="${c}" onclick="ep=this.dataset.c;document.querySelectorAll('#ep .sw').forEach(s=>s.classList.toggle('on',s.dataset.c===ep))"></span>`).join('')}</div>
  ${x.role!=='admin'?`<label>Estado de la cuenta</label><div class="ur" style="border:0"><div style="flex:1"><b>${x.active===false?'⏸ Inactivo':'✅ Activo'}</b><div class="meta">${x.active===false?'No puede entrar a la app. Sus tareas se conservan.':'Puede entrar y usar la app.'}</div></div><button class="btn s ${x.active===false?'g':'r'}" onclick="setActive('${u}',${x.active===false})">${x.active===false?'Activar':'Desactivar'}</button></div>`:''}
  <label>Restablecer contraseña (temporal)</label><div style="display:flex;gap:6px"><input id="np" placeholder="Contraseña temporal (6+)"><button class="btn s" onclick="$('#np').value=gen()">🎲</button><button class="btn s p" onclick="resetPw('${u}')">Aplicar</button></div>
@@ -411,13 +412,18 @@ function editU(u){const x=U(u);if(!x)return;ep=x.color;const ts=tasks.filter(t=>
  <label>Tareas recientes</label>${ts.slice(0,6).map(t=>`<div class="meta"><span class="dot" style="background:${ST[t.status].c}"></span>${esc(t.title)}</div>`).join('')||'<div class="meta">Sin tareas</div>'}
  <div class="err" id="e"></div><div class="row"><button class="btn" onclick="team()">← Volver</button>${x.role!=='admin'?`<button class="btn" onclick="closeM();setVas('${u}')">👁 Ver como</button>`:''}<button class="btn p" onclick="saveU('${u}')">Guardar</button>${x.role!=='admin'?`<button class="btn r" onclick="delU('${u}')">Eliminar</button>`:''}</div>`);if(isMasterUser(x)&&!iAmMaster())lockFicha()}
 async function saveU(u){const x=U(u);if(!x||(isMasterUser(x)&&!iAmMaster()))return;const n=$('#n').value.trim();if(!n){$('#e').textContent='El nombre es obligatorio';return}
+ const tpE=$('#tp'),nr=(tpE&&!tpE.disabled)?tpE.value:x.role;
+ if(nr!==x.role){
+  if(nr==='admin'&&x.active===false){$('#e').textContent='Primero activa a este usuario para poder convertirlo en Administrador';return}
+  if(!confirm(nr==='admin'?'¿Convertir a '+x.name+' en ADMINISTRADOR?\n\nPodrá ver y modificar a los demás usuarios (excepto al Administrador Maestro), ver todos los reportes y entrar a Control administrativo.':'¿Cambiar a '+x.name+' a USUARIO NORMAL?\n\nDejará de ver y modificar a los demás usuarios y de entrar a Control administrativo (salvo que su área sea Administración). Verá el cambio al recargar la app.'))return}
  const dni=$('#dni').value.trim(),cg=$('#cg').value.trim();
  if(dni||cg||priv[x.id]||x.cargo){
   if(!dniOk(dni)){$('#e').textContent='El DNI debe tener exactamente 8 dígitos';return}
   if(!cg){$('#e').textContent='El cargo es obligatorio';return}
   if(priv[x.id]&&priv[x.id]!==dni&&!confirm('¿Cambiar el DNI de '+(x.id===uid?'TU cuenta':x.name)+'?\n\nActual: '+priv[x.id]+'\nNuevo: '+dni+'\n\nEl DNI es el usuario con el que ingresa. Después de guardar puedes usar «Cerrar todas las Sesiones» para obligar a ingresar de nuevo.'))return;
   if(priv[x.id]!==dni||(x.cargo||'')!==cg){const sp=await sb.rpc('set_person',{p_user:x.id,p_dni:dni,p_cargo:cg});if(sp.error){$('#e').textContent=sp.error.message||'No se pudo guardar el DNI';return}}}
- const r=await sb.from('profiles').update({name:n,color:ep,area_id:$('#ar').value||null}).eq('id',x.id);if(r.error){$('#e').textContent='No se pudo guardar';return}
+ const upd={name:n,color:ep,area_id:$('#ar').value||null};if(nr!==x.role)upd.role=nr;
+ const r=await sb.from('profiles').update(upd).eq('id',x.id);if(r.error){$('#e').textContent='No se pudo guardar'+(nr!==x.role?' el cambio de tipo de usuario: '+(r.error.message||''):'');return}
  await loadAll();team()}
 function lockFicha(){const m=$('#modal');
  m.querySelectorAll('input,select').forEach(i=>{i.disabled=true});
