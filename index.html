@@ -76,7 +76,7 @@ input[readonly]{opacity:.7}textarea{min-height:90px;resize:vertical}
 .badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:#70706f26;color:var(--mut)}.ur.off{opacity:.6}
 @media(max-width:400px){.newb{padding:8px 10px;font-size:13px}.logo img{height:34px}}
 </style></head><body>
-<div id="app"></div><div id="modal" onclick="if(event.target===this)closeM()"></div>
+<div id="app"></div><div id="modal"></div>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -93,6 +93,7 @@ const av=(u,sz)=>{const z=sz?`width:${sz}px;height:${sz}px;font-size:${Math.roun
  return`<span class="av" style="${z}background:${u?u.color:'#94a3b8'}">${esc(ini(u&&u.name))}</span>`};
 const U=n=>users.find(u=>u.username===n);const T=id=>tasks.find(t=>t.id===id);
 const eff=()=>(vas&&U(vas))||me;
+let priv={},privErr=false;
 const isReal=()=>me&&me.role==='admin';
  const ctlOk=()=>{if(!me||me.active===false)return false;if(me.role==='admin')return true;const a=areas.find(x=>x.id===me.area_id);return !!a&&a.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()==='administracion'};
 const isAdmin=()=>{const e=eff();return e&&e.role==='admin'};
@@ -138,9 +139,11 @@ async function loadAll(){
  areas=ar.data||[];users=p.data;
  tasks=(t.data||[]).map(x=>{const o={...x};TS.forEach(k=>o[k]=x[k]?Date.parse(x[k]):null);o.priority=x.priority||3;o.work_log=Array.isArray(x.work_log)?x.work_log.map(g=>({s:Date.parse(g.s),e:Date.parse(g.e),k:g.k,r:g.r})).filter(g=>g.s&&g.e):[];o.owner=(users.find(u=>u.id===x.owner)||{}).username;return o});
  me=users.find(u=>u.id===uid)||null;
+ priv={};privErr=false;
+ if(me&&me.role==='admin'&&me.active!==false){try{const q=await sb.from('profile_private').select('user_id,dni');if(q.error)privErr=true;else(q.data||[]).forEach(x=>{priv[x.user_id]=x.dni})}catch(e){privErr=true}}
  if(!me){try{await sb.auth.signOut()}catch(e){}dropSession()}
  uLoaded=true;render();
- if(me){escalate();checkDue();if(!nLoaded){nLoaded=true;loadNotifs();pushSync()}if(pwLock()&&!$('#modal').dataset.pw)pwM()}
+ if(me){escalate();checkDue();if(!nLoaded){nLoaded=true;loadNotifs();pushSync()}if(pwLock()&&!$('#modal').dataset.pw)pwM();else if(!pwLock()&&pdNeed().length&&!$('#modal').dataset.pd)peopleM()}
 }
 async function checkAccess(){if(!uid)return;const r=await sb.from('profiles').select('id').eq('id',uid);
  if(!r.error&&r.data&&!r.data.length){try{await sb.auth.signOut()}catch(e){}dropSession();render()}}
@@ -232,7 +235,7 @@ function render(){
  const a=$('#app');
  if(!db){a.innerHTML='<div class="note">No se pudo conectar.</div>';return}
  if(!uLoaded){a.innerHTML='<div class="note">Cargando…</div>';return}
- if(!me){a.innerHTML=`<div class="login"><img class="loginlogo" src="logo.png" alt="Grupo Krea Capital Inmobiliaria"><div style="text-align:center;font-weight:700;color:var(--gr);margin-bottom:6px">Control de tareas</div><label>Usuario</label><input id="u" autocapitalize="none"><label>Contraseña</label><input id="p" type="password" onkeydown="if(event.key==='Enter')login()"><div class="err" id="e"></div><div class="row"><button class="btn p" onclick="login()">Entrar</button></div></div>`;return}
+ if(!me){a.innerHTML=`<div class="login"><img class="loginlogo" src="logo.png" alt="Grupo Krea Capital Inmobiliaria"><div style="text-align:center;font-weight:700;color:var(--gr);margin-bottom:6px">Control de tareas</div><label id="ul">DNI</label><input id="u" type="text" inputmode="numeric" maxlength="8" autocomplete="username" autocapitalize="none" oninput="if(this.dataset.old!=='1')this.value=this.value.replace(/\\D/g,'')"><div style="margin-top:6px;font-size:12px"><a href="#" id="ulk" onclick="loginMode(event)" style="color:var(--gr)">Mi DNI aún no está registrado</a></div><label>Contraseña</label><input id="p" type="password" onkeydown="if(event.key==='Enter')login()"><div class="err" id="e"></div><div class="row"><button class="btn p" onclick="login()">Entrar</button></div></div>`;return}
  const e=eff(),adm=isAdmin();
  const vis=scope().filter(inR);
  const cnt=s=>vis.filter(t=>t.status===s).length,tot=vis.length,pc=tot?Math.round(cnt('done')/tot*100):0;
@@ -265,7 +268,7 @@ function card(t){const o=U(t.owner),p=PR[t.priority]||PR[3],own=canAct(t);
 const setF=f=>{filter=f;render()};
 function showM(h){const m=$('#modal');m.innerHTML=`<div class="mb">${h}</div>`;m.classList.add('on')}
 const pwLock=()=>!!(me&&me.must_change_password);
-function closeM(){if(pwLock()&&$('#modal').dataset.pw)return;delete $('#modal').dataset.pw;$('#modal').classList.remove('on')}
+function closeM(){if(pwLock()&&$('#modal').dataset.pw)return;if($('#modal').dataset.pd)return;delete $('#modal').dataset.pw;$('#modal').classList.remove('on')}
 function pwM(){showM(`<h2>🔐 Crea tu contraseña</h2><div class="meta">Entraste con una contraseña temporal. Elige una nueva para continuar.</div>
  <label>Nueva contraseña (6+ caracteres)</label><input id="pw1" type="password" autocomplete="new-password"><label>Repite la contraseña</label><input id="pw2" type="password" autocomplete="new-password" onkeydown="if(event.key==='Enter')savePw()">
  <div class="err" id="e"></div><div class="row"><button class="btn" onclick="logout()">Salir</button><button class="btn p" onclick="savePw()">Guardar y continuar</button></div>`);$('#modal').dataset.pw='1'}
@@ -277,13 +280,40 @@ async function savePw(){const a=$('#pw1').value,b=$('#pw2').value,e=$('#e');e.st
  if(r.error){e.textContent=/different|same|distint/i.test(r.error.message||'')?'La nueva contraseña debe ser distinta de la temporal':'No se pudo cambiar: '+r.error.message;return}
  const q=await sb.rpc('password_changed');if(q.error){e.textContent='Se cambió la contraseña, pero no se pudo confirmar. Intenta de nuevo.';return}
  me.must_change_password=false;delete $('#modal').dataset.pw;closeM();toast('✅ Contraseña actualizada');loadAll()}
-async function login(){const u=$('#u').value.trim().toLowerCase(),e=$('#e'),pw=$('#p').value;if(!u){e.textContent='Escribe tu usuario';return}
+const dniOk=v=>/^[0-9]{8}$/.test(v);
+/* Administrador Maestro = dueño de la app (profiles.is_master). Solo existe uno y solo él puede modificar sus propios datos. */
+const isMasterUser=u=>!!(u&&u.is_master),iAmMaster=()=>isMasterUser(me);
+const dniIn=(id,v,x)=>`<input ${id?`id="${id}" `:''}${x||''} type="text" inputmode="numeric" maxlength="8" autocomplete="off" value="${esc(v||'')}" oninput="this.value=this.value.replace(/\\D/g,'')">`;
+function loginMode(ev){ev.preventDefault();const i=$('#u'),old=i.dataset.old!=='1';i.dataset.old=old?'1':'';i.maxLength=old?64:8;i.inputMode=old?'text':'numeric';i.value='';$('#ul').textContent=old?'Usuario':'DNI';$('#ulk').textContent=old?'Volver a entrar con mi DNI':'Mi DNI aún no está registrado';$('#e').textContent='';i.focus()}
+async function login(){const old=$('#u').dataset.old==='1',u=$('#u').value.trim().toLowerCase(),e=$('#e'),pw=$('#p').value;if(!u){e.textContent=old?'Escribe tu usuario':'Escribe tu DNI';return}
+ if(!old&&!dniOk(u)){e.textContent='El DNI tiene 8 dígitos';return}
  e.textContent='Entrando…';
- const {data,error}=await sb.auth.signInWithPassword({email:u.includes('@')?u:u+'@taskflow.app',password:pw});
+ let em;try{const q=await sb.rpc('login_email',{p_id:u});if(q.error){if(old&&(q.error.code==='PGRST202'||q.error.code==='42883'))em=u.includes('@')?u:u+'@taskflow.app';else throw q.error}else em=q.data}catch(x){e.textContent=/fetch|network/i.test((x&&x.message)||'')?'No se pudo conectar. Revisa tu conexión.':'No se pudo iniciar sesión. Intenta de nuevo.';return}
+ const {data,error}=await sb.auth.signInWithPassword({email:em,password:pw});
  if(error){e.textContent=/fetch|network/i.test(error.message||'')?'No se pudo conectar. Revisa tu conexión.':'Usuario o contraseña incorrectos';return}
  uid=data.user.id;await loadAll();
  if(!me){if(loadErr){try{await sb.auth.signOut()}catch(x){}dropSession();render()}const e2=$('#e');if(e2)e2.textContent=loadErr?'Error de base de datos: '+loadErr:'Usuario o contraseña incorrectos'}}
-async function logout(){try{const sub=await pushSub();if(sub)await sb.rpc('remove_push_subscription',{p_endpoint:sub.endpoint})}catch(e){}await sb.auth.signOut();dropSession();delete $('#modal').dataset.pw;closeM();render()}
+/* ---------- DNI y cargo del colaborador (ventana obligatoria del administrador) ---------- */
+const pdNeed=()=>(me&&me.role==='admin'&&me.active!==false&&!privErr)?users.filter(u=>u.active!==false&&(!priv[u.id]||!u.cargo)&&(iAmMaster()||!isMasterUser(u))):[];
+function peopleM(){const l=pdNeed();if(!l.length)return;
+ showM(`<h2>🪪 Completa los datos del personal</h2><div class="meta">Para continuar, registra el DNI (8 dígitos) y el cargo de cada colaborador activo. El DNI será su usuario de acceso.</div>
+ ${l.map(u=>`<div class="ur" style="flex-direction:column;align-items:stretch;gap:4px"><b>${esc(u.name)} <span style="font-weight:400;font-size:12px;color:var(--mut)">@${esc(u.username)}</span></b>
+ <div style="display:flex;gap:6px"><div style="flex:1"><label>DNI</label>${dniIn('',priv[u.id],'class="pdd" data-u="'+u.id+'"')}</div><div style="flex:2"><label>Cargo</label><input class="pdc" data-u="${u.id}" maxlength="80" value="${esc(u.cargo||'')}"></div></div><div class="err pde" data-u="${u.id}"></div></div>`).join('')}
+ <div class="err" id="e"></div><div class="row"><button class="btn" onclick="logout()">Salir</button><button class="btn p" onclick="savePeople()">Guardar y continuar</button></div>`);$('#modal').dataset.pd='1'}
+async function savePeople(){const e=$('#e');e.style.color='';let bad=0;const rows=[...document.querySelectorAll('.pdd')];
+ const seen={};
+ for(const d of rows){const id=d.dataset.u,c=document.querySelector('.pdc[data-u="'+id+'"]'),m=document.querySelector('.pde[data-u="'+id+'"]');m.textContent='';
+  const dni=d.value.trim(),cg=c.value.trim();
+  if(!dniOk(dni)){m.textContent='El DNI debe tener 8 dígitos';bad++;continue}
+  if(!cg){m.textContent='Escribe el cargo';bad++;continue}
+  if(seen[dni]){m.textContent='Este DNI está repetido en la lista';bad++;continue}seen[dni]=1;
+  if(priv[id]===dni&&(users.find(u=>u.id===id)||{}).cargo===cg)continue;
+  e.textContent='Guardando…';
+  const r=await sb.rpc('set_person',{p_user:id,p_dni:dni,p_cargo:cg});
+  if(r.error){m.textContent=r.error.message||'No se pudo guardar';bad++}else{priv[id]=dni;const x=users.find(u=>u.id===id);if(x)x.cargo=cg}}
+ if(bad){e.textContent='Corrige los datos marcados para continuar';return}
+ delete $('#modal').dataset.pd;await loadAll();if(pdNeed().length){peopleM();return}closeM();toast('✅ Datos del personal guardados')}
+async function logout(){try{const sub=await pushSub();if(sub)await sb.rpc('remove_push_subscription',{p_endpoint:sub.endpoint})}catch(e){}await sb.auth.signOut();dropSession();delete $('#modal').dataset.pw;delete $('#modal').dataset.pd;closeM();render()}
 function newTask(){showM(`<h2>Nueva tarea</h2><label>Título</label><input id="t"><label>Descripción</label><textarea id="d"></textarea>
  <label>Prioridad</label><select id="pr">${[1,2,3,4].map(n=>`<option value="${n}" ${n===3?'selected':''}>${PR[n].i} ${PR[n].n} · ${PR[n].l}</option>`).join('')}</select>
  <label>Vencimiento (opcional, solo fecha y hora futuras)</label><input id="due" type="datetime-local" min="${nowLocal()}">
@@ -332,10 +362,12 @@ function blockAsk(id){showM(`<h2>⏸ Pausar tarea</h2><p style="color:var(--mut)
 async function block(id){const r=$('#r').value.trim(),t=T(id);if(!r){$('#e').textContent='Debes indicar el motivo';return}
  if(t&&canAct(t)&&t.status==='doing')await upd(id,{status:'blocked',blocked_at:Date.now(),block_reason:r});closeM()}
 function resume(id){const t=T(id);if(t&&canAct(t)&&t.status==='blocked')upd(id,{status:'doing',resumed_at:Date.now()})}
-function team(){showM(`<h2>Colaboradores</h2>${users.map(u=>{const m=tasks.filter(t=>t.owner===u.username);return`<div class="ur ${u.active===false?'off':''}">${av(u)}<div style="flex:1"><b>${esc(u.name)}</b><div style="font-size:12px;color:var(--mut)">@${esc(u.username)}${u.role==='admin'?' · admin':` · ${m.filter(t=>t.status==='done').length}/${m.length} terminadas`}${anm(u)}${u.active===false?' · <span class="badge">Inactivo</span>':''}</div></div><button class="btn s" onclick="editU('${u.username}')">Ver / Editar</button></div>`}).join('')}
- <h2 style="margin-top:18px">Agregar colaborador</h2><label>Nombre</label><input id="n"><label>Usuario</label><input id="u" autocapitalize="none">
- <label>Contraseña temporal (6+ caracteres)</label><div style="display:flex;gap:6px"><input id="p"><button class="btn s" onclick="$('#p').value=gen()">🎲</button></div><div class="meta" style="margin-top:4px">En su primer ingreso el colaborador deberá elegir su propia contraseña.</div>
+function team(){showM(`<h2>Colaboradores</h2>${users.map(u=>{const m=tasks.filter(t=>t.owner===u.username);return`<div class="ur ${u.active===false?'off':''}">${av(u)}<div style="flex:1"><b>${esc(u.name)}</b><div style="font-size:12px;color:var(--mut)">@${esc(u.username)}${u.cargo?' · '+esc(u.cargo):''}${isMasterUser(u)?' · Administrador Maestro':u.role==='admin'?' · Administrador':` · ${m.filter(t=>t.status==='done').length}/${m.length} terminadas`}${anm(u)}${u.active===false?' · <span class="badge">Inactivo</span>':''}</div></div><button class="btn s" onclick="editU('${u.username}')">${isMasterUser(u)&&!iAmMaster()?'Ver':'Ver / Editar'}</button></div>`}).join('')}
+ <h2 style="margin-top:18px">Agregar colaborador</h2><label>Nombre</label><input id="n"><label>DNI (8 dígitos, será su usuario de acceso)</label>${dniIn('dni','')}
  <label>Área</label><select id="ar"><option value="">Sin área</option>${areas.map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>
+ <label>Cargo</label><input id="cg" maxlength="80">
+ <label>Contraseña temporal (6+ caracteres)</label><div style="display:flex;gap:6px"><input id="p"><button class="btn s" onclick="$('#p').value=gen()">🎲</button></div><div class="meta" style="margin-top:4px">En su primer ingreso el colaborador deberá elegir su propia contraseña.</div>
+ <label>Tipo de usuario</label><select id="tp"><option value="user">Usuario normal</option><option value="admin">Administrador</option></select>
  <label>Color</label><div class="pal" id="pp">${PAL.map(c=>`<span class="sw ${c===pick?'on':''}" style="background:${c}" data-c="${c}" onclick="pick=this.dataset.c;document.querySelectorAll('#pp .sw').forEach(s=>s.classList.toggle('on',s.dataset.c===pick))"></span>`).join('')}</div>
  <div class="err" id="e"></div><div class="row"><button class="btn" onclick="closeM()">Cerrar</button><button class="btn p" onclick="addUser()">Agregar</button></div>`)}
 function areasM(){const rows=areas.map(a=>{const m=users.filter(u=>u.area_id===a.id),ids=m.map(u=>u.username),ts=tasks.filter(t=>ids.includes(t.owner)&&inR(t)),c=s=>ts.filter(t=>t.status===s).length,pc=ts.length?Math.round(c('done')/ts.length*100):0;
@@ -347,34 +379,66 @@ function setArea(id){area=id;filter='all';render()}
 function setFrom(v){from=clampD(v);if(from&&to&&from>to)to=from;render()}
 function setTo(v){to=clampD(v);if(from&&to&&to<from)from=to;render()}
 function clrR(){from='';to='';render()}
-async function addUser(){const n=$('#n').value.trim(),u=$('#u').value.trim().toLowerCase(),p=$('#p').value;
- if(!n||!/^[a-z0-9._-]+$/.test(u)||p.length<6){$('#e').textContent='Revisa los datos (usuario sin espacios, contraseña de 6+ caracteres)';return}
- if(U(u)){$('#e').textContent='Ese usuario ya existe';return}
+async function addUser(){const n=$('#n').value.trim(),dni=$('#dni').value.trim(),cg=$('#cg').value.trim(),u=dni,p=$('#p').value,tp=$('#tp').value==='admin'?'admin':'user';
+ if(!n){$('#e').textContent='El nombre es obligatorio';return}
+ if(!dniOk(dni)){$('#e').textContent='El DNI debe tener exactamente 8 dígitos';return}
+ if(!cg){$('#e').textContent='El cargo es obligatorio';return}
+ if(p.length<6){$('#e').textContent='La contraseña debe tener 6 o más caracteres';return}
+ if(U(u)){$('#e').textContent='Ya existe una persona con ese DNI';return}
+ if(tp==='admin'&&!confirm('¿Crear a '+n+' como ADMINISTRADOR?\n\nPodrá ver y modificar a los demás usuarios y entrar a Control administrativo.'))return
+ const dq=await sb.from('profile_private').select('user_id').eq('dni',dni);
+ if(dq.error){$('#e').textContent='No se pudo verificar el DNI. ¿Ejecutaste la migración 9 en Supabase?';return}
+ if((dq.data||[]).length){$('#e').textContent='Ese DNI ya está registrado por otra persona';return}
  const sb2=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'tf2'}});
  const {data,error}=await sb2.auth.signUp({email:u+'@taskflow.app',password:p});
  if(error||!data.user){$('#e').textContent='No se pudo crear'+(error?': '+error.message:'');return}
- const r=await sb.from('profiles').insert({id:data.user.id,username:u,name:n,color:pick,role:'user',area_id:$('#ar').value||null,must_change_password:true});
+ const r=await sb.from('profiles').insert({id:data.user.id,username:u,name:n,color:pick,role:tp,area_id:$('#ar').value||null,must_change_password:true});
  if(r.error){$('#e').textContent='No se pudo guardar el perfil';return}
- await loadAll();team()}
+ const sp=await sb.rpc('set_person',{p_user:data.user.id,p_dni:dni,p_cargo:cg});
+ if(sp.error)alert('El colaborador se creó, pero no se pudo guardar su DNI/cargo: '+sp.error.message+'\nSe te pedirá completarlo.');
+ await loadAll();if(!$('#modal').dataset.pd)team()}
 function setVas(u){vas=u||null;filter='all';menuOpen=false;render()}
 function editU(u){const x=U(u);if(!x)return;ep=x.color;const ts=tasks.filter(t=>t.owner===u).sort((a,b)=>(b.created_at||0)-(a.created_at||0));
  showM(`<h2>${esc(x.name)}</h2><div class="stats" style="grid-template-columns:repeat(4,1fr);gap:6px">${Object.keys(ST).map(s=>`<div class="stat" style="padding:8px;border-color:${ST[s].c}"><b style="font-size:18px">${ts.filter(t=>t.status===s).length}</b><span style="font-size:11px">${ST[s].n}</span></div>`).join('')}</div>
- <label>Nombre</label><input id="n" value="${esc(x.name)}"><label>Usuario</label><input value="${esc(u)}" readonly>
+ <label>Nombre</label><input id="n" value="${esc(x.name)}"><label>DNI (usuario de acceso)</label><div style="display:flex;gap:6px">${dniIn('dni',priv[x.id],priv[x.id]?'readonly':'')}${priv[x.id]?`<button class="btn s" id="dnied" type="button" onclick="unlockDni()" title="Editar DNI" aria-label="Editar DNI" style="color:var(--text);padding:0 12px">${PENCIL}</button>`:''}</div>${priv[x.id]?'<div class="meta" style="margin-top:4px">Bloqueado. Pulsa el lápiz para editarlo.</div>':'<div class="meta" style="margin-top:4px">Aún no tiene DNI registrado: agrégalo.</div>'}
  <label>Área</label><select id="ar"><option value="">Sin área</option>${areas.map(a=>`<option value="${a.id}" ${a.id===x.area_id?'selected':''}>${esc(a.name)}</option>`).join('')}</select>
+ <label>Cargo</label><input id="cg" maxlength="80" value="${esc(x.cargo||'')}">
  <label>Color</label><div class="pal" id="ep">${PAL.map(c=>`<span class="sw ${c===ep?'on':''}" style="background:${c}" data-c="${c}" onclick="ep=this.dataset.c;document.querySelectorAll('#ep .sw').forEach(s=>s.classList.toggle('on',s.dataset.c===ep))"></span>`).join('')}</div>
  ${x.role!=='admin'?`<label>Estado de la cuenta</label><div class="ur" style="border:0"><div style="flex:1"><b>${x.active===false?'⏸ Inactivo':'✅ Activo'}</b><div class="meta">${x.active===false?'No puede entrar a la app. Sus tareas se conservan.':'Puede entrar y usar la app.'}</div></div><button class="btn s ${x.active===false?'g':'r'}" onclick="setActive('${u}',${x.active===false})">${x.active===false?'Activar':'Desactivar'}</button></div>`:''}
  <label>Restablecer contraseña (temporal)</label><div style="display:flex;gap:6px"><input id="np" placeholder="Contraseña temporal (6+)"><button class="btn s" onclick="$('#np').value=gen()">🎲</button><button class="btn s p" onclick="resetPw('${u}')">Aplicar</button></div>
  <div class="meta" style="margin-top:4px">Por seguridad las contraseñas actuales no se pueden consultar; solo restablecer. Al entrar con la temporal, el colaborador debe elegir una nueva.${x.must_change_password?' <b>⏳ Aún no la ha cambiado.</b>':''}</div>
+ <label>Sesiones</label><div class="ur" style="border:0"><div style="flex:1"><div class="meta">Cierra la sesión en todos los dispositivos donde esta persona haya ingresado; tendrá que volver a entrar.</div></div><button class="btn s r" type="button" onclick="signOutAll('${u}')">Cerrar todas las Sesiones</button></div>
  <label>Tareas recientes</label>${ts.slice(0,6).map(t=>`<div class="meta"><span class="dot" style="background:${ST[t.status].c}"></span>${esc(t.title)}</div>`).join('')||'<div class="meta">Sin tareas</div>'}
- <div class="err" id="e"></div><div class="row"><button class="btn" onclick="team()">← Volver</button>${x.role!=='admin'?`<button class="btn" onclick="closeM();setVas('${u}')">👁 Ver como</button>`:''}<button class="btn p" onclick="saveU('${u}')">Guardar</button>${x.role!=='admin'?`<button class="btn r" onclick="delU('${u}')">Eliminar</button>`:''}</div>`)}
-async function saveU(u){const x=U(u),n=$('#n').value.trim();if(!n){$('#e').textContent='El nombre es obligatorio';return}
+ <div class="err" id="e"></div><div class="row"><button class="btn" onclick="team()">← Volver</button>${x.role!=='admin'?`<button class="btn" onclick="closeM();setVas('${u}')">👁 Ver como</button>`:''}<button class="btn p" onclick="saveU('${u}')">Guardar</button>${x.role!=='admin'?`<button class="btn r" onclick="delU('${u}')">Eliminar</button>`:''}</div>`);if(isMasterUser(x)&&!iAmMaster())lockFicha()}
+async function saveU(u){const x=U(u);if(!x||(isMasterUser(x)&&!iAmMaster()))return;const n=$('#n').value.trim();if(!n){$('#e').textContent='El nombre es obligatorio';return}
+ const dni=$('#dni').value.trim(),cg=$('#cg').value.trim();
+ if(dni||cg||priv[x.id]||x.cargo){
+  if(!dniOk(dni)){$('#e').textContent='El DNI debe tener exactamente 8 dígitos';return}
+  if(!cg){$('#e').textContent='El cargo es obligatorio';return}
+  if(priv[x.id]&&priv[x.id]!==dni&&!confirm('¿Cambiar el DNI de '+(x.id===uid?'TU cuenta':x.name)+'?\n\nActual: '+priv[x.id]+'\nNuevo: '+dni+'\n\nEl DNI es el usuario con el que ingresa. Después de guardar puedes usar «Cerrar todas las Sesiones» para obligar a ingresar de nuevo.'))return;
+  if(priv[x.id]!==dni||(x.cargo||'')!==cg){const sp=await sb.rpc('set_person',{p_user:x.id,p_dni:dni,p_cargo:cg});if(sp.error){$('#e').textContent=sp.error.message||'No se pudo guardar el DNI';return}}}
  const r=await sb.from('profiles').update({name:n,color:ep,area_id:$('#ar').value||null}).eq('id',x.id);if(r.error){$('#e').textContent='No se pudo guardar';return}
  await loadAll();team()}
-async function resetPw(u){const p=$('#np').value,e=$('#e');if(p.length<6){e.style.color='';e.textContent='La contraseña debe tener 6 o más caracteres';return}
+function lockFicha(){const m=$('#modal');
+ m.querySelectorAll('input,select').forEach(i=>{i.disabled=true});
+ m.querySelectorAll('.pal').forEach(e=>{e.style.pointerEvents='none';e.style.opacity='.5'});
+ m.querySelectorAll('button').forEach(b=>{if(!/Volver/.test(b.textContent))b.style.display='none'});
+ const h=m.querySelector('h2');if(h)h.insertAdjacentHTML('afterend','<div class="meta" style="margin:6px 0 10px;font-weight:700">👑 Administrador Maestro: solo él puede modificar sus propios datos. Aquí solo puedes verlos.</div>')}
+const PENCIL='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L12 14.8 8 16l1.2-4z"/></svg>';
+function unlockDni(){const i=$('#dni');if(!i)return;i.readOnly=false;i.focus();i.select();const b=$('#dnied');if(b)b.style.display='none'}
+async function signOutAll(u){const x=U(u);if(!x||(isMasterUser(x)&&!iAmMaster()))return;const yo=x.id===uid;
+ if(!confirm('¿Cerrar TODAS las sesiones de '+x.name+'?\n\nSe cerrará su sesión en todos los dispositivos y deberá volver a ingresar con su DNI y contraseña.'+(yo?'\n\nEsto incluye TU sesión actual.':'')))return;
+ const e=$('#e');e.style.color='';e.textContent='Cerrando sesiones…';
+ const r=await sb.rpc('admin_sign_out_user',{target:x.id});
+ if(r.error){e.textContent='No se pudo: '+(r.error.message||'error');return}
+ if(yo){await logout();return}
+ e.style.color='#10b981';e.textContent='Sesiones cerradas. '+x.name+' deberá ingresar de nuevo.'}
+async function resetPw(u){const xt=U(u);if(!xt||(isMasterUser(xt)&&!iAmMaster()))return;const p=$('#np').value,e=$('#e');if(p.length<6){e.style.color='';e.textContent='La contraseña debe tener 6 o más caracteres';return}
+ if(!confirm('¿Restablecer la contraseña de '+(xt.id===uid?'TU cuenta':xt.name)+'?\n\nSe aplicará la contraseña escrita'+(xt.id===uid?'.':' y la persona deberá elegir una nueva al entrar.')))return;
  const r=await sb.rpc('admin_set_password',{target:U(u).id,new_password:p});
  if(r.error){e.style.color='';e.textContent='No se pudo: '+r.error.message;return}
  e.style.color='#10b981';e.textContent='Contraseña temporal aplicada. Entrégasela al colaborador: '+p+' (la cambiará al entrar)';await loadAll();const x=U(u);if(x)x.must_change_password=true}
-async function delU(u){if(!confirm('¿Eliminar a este colaborador? Se borrarán también todas sus tareas.\n\nSi solo quieres que no vuelva a entrar y conservar su historial, usa «Desactivar».'))return;const r=await sb.rpc('admin_delete_user',{target:U(u).id});if(r.error){alert('No se pudo eliminar: '+r.error.message);return}await loadAll();team()}
+async function delU(u){const x0=U(u);if(!x0||isMasterUser(x0))return;if(!confirm('¿Eliminar a este colaborador? Se borrarán también todas sus tareas.\n\nSi solo quieres que no vuelva a entrar y conservar su historial, usa «Desactivar».'))return;const r=await sb.rpc('admin_delete_user',{target:U(u).id});if(r.error){alert('No se pudo eliminar: '+r.error.message);return}await loadAll();team()}
 async function logoData(){try{const i=new Image();i.src='logo.png';await i.decode();const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;c.getContext('2d').drawImage(i,0,0);return{u:c.toDataURL('image/png'),w:i.naturalWidth,h:i.naturalHeight}}catch(e){return null}}
 const dmy=v=>v.split('-').reverse().join('/');
 /* ---------- Horas trabajadas por día (solo administrador) ---------- */
