@@ -78,7 +78,7 @@ async function init(){
  const [p,a]=await Promise.all([sb.from('profiles').select('id,name,username,role,area_id,active').order('name'),sb.from('areas').select('*').order('name')]);
  profiles=p.data||[];areas=a.data||[];
  const c=await sb.from('att_settings').select('*').eq('id',1).maybeSingle();if(c.data)cfg=c.data;
- await loadEmps();await countPend();render();if(isAdmin()&&pendN&&!location.hash)tab='reqs',render();
+ await sb.rpc('att_sync_people');await loadEmps();await countPend();render();if(isAdmin()&&pendN&&!location.hash)tab='reqs',render();
 }
 async function countPend(){if(!isAdmin()){pendN=0;return}const r=await sb.rpc('att_pending_count');pendN=+r.data||0}
 async function loadEmps(){const r=await sb.from('att_employees').select('user_id,pin,active');emps=r.data||[];if(r.error)err='No se pudo leer: '+r.error.message}
@@ -181,14 +181,51 @@ function dayState(r){
  if(r.status==='Incompleto'||r.status==='Refrigerio incompleto')return['p',r.status];
  const m=r.late_min||0;return[m===0?'g':m<=cfg.late_threshold_min?'o':'r',m===0?'Puntual':'Tarde '+fm(m)];
 }
+let weekStart=null,rFrom=null,rTo=null;
+const addDays=(iso,n)=>new Date(new Date(iso+'T12:00:00Z').getTime()+n*864e5).toISOString().slice(0,10);
+const mondayOf=iso=>addDays(iso,-((new Date(iso+'T12:00:00Z').getUTCDay()+6)%7));
+const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const dm=iso=>iso.slice(8)+'/'+iso.slice(5,7);
+function weekCtl(){if(!weekStart)weekStart=mondayOf(todayStr());const e=addDays(weekStart,6);
+ return `<div class="sw"><button class="btn s" onclick="weekMove(-7)" aria-label="Semana anterior">‹</button><b style="white-space:nowrap">${dm(weekStart)} – ${dm(e)}/${e.slice(0,4)}</b><button class="btn s" onclick="weekMove(7)" aria-label="Semana siguiente">›</button><input id="wk" type="date" value="${weekStart}" onchange="weekGo(this.value)" title="Ir a la semana de esta fecha" aria-label="Ir a la semana de esta fecha"></div>`}
+function weekMove(n){weekStart=addDays(weekStart,n);selDay=null;viewMine()}
+function weekGo(v){if(!v)return;weekStart=mondayOf(v);selDay=null;viewMine()}
+function rangeCtl(){if(!rFrom||!rTo){rTo=todayStr();rFrom=rTo.slice(0,8)+'01'}
+ return `<div class="sw"><label class="note" for="rf">Desde</label><input id="rf" type="date" value="${rFrom}" onchange="rFrom=this.value;selDay=null;viewMine()"><label class="note" for="rt">Hasta</label><input id="rt" type="date" value="${rTo}" onchange="rTo=this.value;selDay=null;viewMine()"></div>`}
+/* Semana (lunes a domingo) o rango de fechas: mismo calendario y mismas cifras que el mes, pero del período elegido */
+async function viewPeriod(){
+ let from,to;
+ if(mode==='week'){if(!weekStart)weekStart=mondayOf(todayStr());from=weekStart;to=addDays(weekStart,6)}
+ else{if(!rFrom||!rTo){rTo=todayStr();rFrom=rTo.slice(0,8)+'01'}from=rFrom;to=rTo;
+  if(!from||!to){$('#res').innerHTML='<div class="card err">Elige la fecha inicial y la final.</div>';return}
+  if(to<from){$('#res').innerHTML='<div class="card err">La fecha final no puede ser anterior a la inicial.</div>';return}
+  if((new Date(to+'T12:00:00Z')-new Date(from+'T12:00:00Z'))/864e5>92){$('#res').innerHTML='<div class="card err">El rango no puede pasar de 93 días.</div>';return}}
+ const [m,d,q]=await Promise.all([sb.rpc('att_range',{p_user:viewUser,p_from:from,p_to:to}),sb.rpc('att_daily',{p_user:viewUser,p_from:from,p_to:to}),sb.from('att_change_requests').select('work_date,status').eq('user_id',viewUser).gte('work_date',from).lte('work_date',to)]);
+ if(m.error||d.error){$('#res').innerHTML=`<div class="card err">No se pudo cargar: ${esc((m.error||d.error).message)}</div>`;return}
+ const k=m.data||{},rows=d.data||[],pend=new Set((q.data||[]).filter(x=>x.status==='pending').map(x=>x.work_date));
+ const hasSched=rows.some(r=>r.day_type==='workday'),P=mode==='week'?'de la semana':'del período';
+ const kp=(v,l)=>`<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`;
+ const off=(new Date(from+'T12:00:00Z').getUTCDay()+6)%7;
+ const cells=[...Array(off).fill('<div class="day blank"></div>'),...rows.map((r,i)=>{const [c,t]=dayState(r);const dn=+r.work_date.slice(8),mo=(i===0||dn===1)?` <small style="font-weight:400;opacity:.7">${MES[+r.work_date.slice(5,7)-1]}</small>`:'';
+  return`<button class="day ${c} ${selDay===r.work_date?'sel':''}" title="${esc(t)}" aria-label="${dn}: ${esc(t||'sin información')}" onclick="pickDay('${r.work_date}')"><span class="n">${dn}${mo}${pend.has(r.work_date)?'<span title="Solicitud pendiente">⏳</span>':''}</span></button>`})];
+ $('#res').innerHTML=`<div class="card"><p class="note" style="margin:0 0 8px">${mode==='week'?'Semana':'Período'} del <b>${dm(from)}/${from.slice(0,4)}</b> al <b>${dm(to)}/${to.slice(0,4)}</b>${mode==='week'?' (lunes a domingo)':''}. Las cifras corresponden solo a estos días.</p><div class="kpis">
+  ${kp(fm(k.worked_min),'Trabajado '+P)}${kp(hasSched?fm(k.plan_total_min):'–','Requerido '+P)}${kp(hasSched?fm(k.required_to_date_min):'–','Requerido a la fecha')}${kp(hasSched?fm(k.diff_min):'–','Diferencia')}${kp(hasSched?pc(k.compliance):'–','Cumplimiento')}
+  ${kp(fm(k.late_total_min),'Tardanza '+P)}${kp(hasSched?fm(k.month_late_min):'–','Tolerancia mensual usada (de '+fm(k.tolerance_min)+')')}${kp(fm(k.month_excess_min),'Fuera de tolerancia (mes)')}${kp(fm(k.extra_total_min),'Horas extras')}
+  ${kp(hasSched?pc(k.punctuality):'–','Puntualidad')}${kp(`<span class="chip g">${k.days_green||0}</span> <span class="chip o">${k.days_orange||0}</span> <span class="chip r">${k.days_red||0}</span>`,'Días verde · naranja · rojo')}</div>
+  ${hasSched?'':'<p class="note">Esta persona aún no tiene horario asignado: se muestran marcajes y horas trabajadas.</p>'}</div>
+ <div class="card"><div class="cal">${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(x=>`<div class="dh">${x}</div>`).join('')}${cells.join('')}</div><div class="lg"><span><i class="g"></i>Puntual</span><span><i class="o"></i>Tarde (hasta ${cfg.late_threshold_min} min)</span><span><i class="r"></i>Tarde (más de ${cfg.late_threshold_min} min)</span><span><i class="p"></i>Marcajes incompletos</span><span><i class="z"></i>Sin registro</span><span><i class="b"></i>Feriado / en curso</span><span><i class="x"></i>Libre / pendiente</span></div>
+ <p class="note" style="margin-bottom:0">Toca un día para ver sus marcajes${isAdmin()?'':' y pedir un cambio'}.</p></div><div id="dd"></div>`;
+ if(selDay&&selDay>=from&&selDay<=to)dayDetail(selDay);
+}
 async function viewMine(){
  const visible=[...new Set([me.id,...emps.filter(e=>e.active!==false).map(e=>e.user_id)])];
  const opts=visible.map(id=>`<option value="${id}" ${id===viewUser?'selected':''}>${esc(nameOf(id))}${id===me.id?' (yo)':''}</option>`).join('');
  $('#v').innerHTML=`<div class="card row">${visible.length>1?`<select id="who" onchange="viewUser=this.value;selDay=null;viewMine()">${opts}</select>`:''}
- <div class="seg"><button class="${mode==='today'?'on':''}" onclick="mode='today';selDay=null;viewMine()">Hoy</button><button class="${mode==='month'?'on':''}" onclick="mode='month';viewMine()">Todo el mes</button></div>
- ${mode==='month'?`<input id="mo" type="month" value="${month}" onchange="month=this.value;selDay=null;viewMine()">`:''}<span class="note" id="pinNote"></span>${isAdmin()||visible.length>1?'<button class="btn" style="margin-left:auto" onclick="exportDlg()">⬇ Exportar marcaje</button>':''}</div><div id="res"><div class="empty">Cargando…</div></div>`;
- const pin=pinOf(viewUser);$('#pinNote').textContent=pin?'ID en el equipo: '+pin:'Sin ID del equipo vinculado';
+ <div class="seg"><button class="${mode==='today'?'on':''}" onclick="mode='today';selDay=null;viewMine()">Hoy</button><button class="${mode==='week'?'on':''}" onclick="mode='week';selDay=null;viewMine()">Semanal</button><button class="${mode==='month'?'on':''}" onclick="mode='month';viewMine()">Todo el mes</button><button class="${mode==='range'?'on':''}" onclick="mode='range';selDay=null;viewMine()">Rango de fechas</button></div>
+ ${mode==='month'?`<input id="mo" type="month" value="${month}" onchange="month=this.value;selDay=null;viewMine()">`:''}${mode==='week'?weekCtl():''}${mode==='range'?rangeCtl():''}<span class="note" id="pinNote"></span>${isAdmin()||visible.length>1?'<button class="btn" style="margin-left:auto" onclick="exportDlg()">⬇ Exportar marcaje</button>':''}</div><div id="res"><div class="empty">Cargando…</div></div>`;
+ const pin=pinOf(viewUser);$('#pinNote').textContent=pin?((isAdmin()||viewUser===me.id)?'DNI en el equipo: '+pin:''):'Sin DNI de TaskFlow vinculado al equipo';
  if(mode==='today'){selDay=todayStr();$('#res').innerHTML='<div id="dd"></div>';return dayDetail(selDay)}
+ if(mode==='week'||mode==='range')return viewPeriod();
  const first=month+'-01',last=monthLast(month);
  const [m,d,q]=await Promise.all([sb.rpc('att_month',{p_user:viewUser,p_month:first}),sb.rpc('att_daily',{p_user:viewUser,p_from:first,p_to:last}),sb.from('att_change_requests').select('work_date,status').eq('user_id',viewUser).gte('work_date',first).lte('work_date',last)]);
  if(m.error||d.error){$('#res').innerHTML=`<div class="card err">No se pudo cargar: ${esc((m.error||d.error).message)}</div>`;return}
@@ -265,7 +302,7 @@ async function saveEdit(){const sl=changedSlots(),why=$('#eR').value.trim();
  if(window._day.date===todayStr()&&Object.values(sl).some(v=>v&&v>nowHM())){$('#eE').textContent='No se pueden dejar marcajes con hora futura';return}
  if(!Object.keys(sl).length){$('#eE').textContent='No cambiaste ninguna hora';return}if(!why){$('#eE').textContent='Escribe el motivo del cambio';return}
  const r=await sb.rpc('att_edit_day',{p_user:viewUser,p_date:window._day.date,p_slots:sl,p_reason:why});
- if(r.error){$('#eE').textContent=r.error.message;return}closeModal();if(mode==='month')viewMine();else dayDetail(window._day.date)}
+ if(r.error){$('#eE').textContent=r.error.message;return}closeModal();if(mode==='month'||mode==='week'||mode==='range')viewMine();else dayDetail(window._day.date)}
 
 /* ---------- Solicitudes (administrador) ---------- */
 async function viewReqs(){
@@ -294,20 +331,15 @@ async function doDecide(id,ok){const note=ok?null:$('#jN').value.trim();if(!ok&&
 
 /* ---------- Empleados (solo administrador) ---------- */
 async function viewEmps(){
- const un=await sb.rpc('att_unlinked_pins');const pend=un.data||[];
- const people=profiles.filter(p=>p.active!==false);
- const opt=`<option value="">Elegir persona…</option>${people.filter(p=>!pinOf(p.id)).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}`;
- $('#v').innerHTML=`${pend.length?`<div class="card"><b>IDs del equipo sin persona</b><p class="note">Estos IDs ya enviaron marcajes. Elige a quién pertenecen y sus marcajes se enlazan al instante.</p><div class="tw"><table><thead><tr><th>ID del equipo</th><th class="n">Marcajes</th><th>Último</th><th>Persona</th><th></th></tr></thead><tbody>
- ${pend.map((x,i)=>`<tr><td><b>${esc(x.pin)}</b></td><td class="n">${x.punches}</td><td>${new Date(x.last_at).toLocaleString('es-CO',{timeZone:TZ,dateStyle:'short',timeStyle:'short'})}</td><td><select id="pp${i}">${opt}</select></td><td><button class="btn s p" onclick="linkPending(${i},'${esc(x.pin)}')">Vincular</button></td></tr>`).join('')}</tbody></table></div></div>`:''}
- <div class="card"><b>Colaboradores</b><p class="note">El ID es el número con el que la persona está registrada en el equipo (SenseFace). Al guardarlo, sus marcajes anteriores se enlazan solos.</p><div class="err" id="ee">${esc(err)}</div><div class="tw"><table><thead><tr><th>Nombre</th><th>Usuario</th><th>Área</th><th>ID del equipo</th><th></th></tr></thead><tbody>
- ${people.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td class="mut">@${esc(p.username)}</td><td class="mut">${esc((areas.find(a=>a.id===p.area_id)||{}).name||'–')}</td><td><input id="pin_${p.id}" value="${esc(pinOf(p.id))}" placeholder="Sin ID" style="width:140px" inputmode="numeric"></td><td><button class="btn s p" onclick="savePin('${p.id}')">Guardar</button> ${pinOf(p.id)?`<button class="btn s" onclick="unlink('${p.id}')">Quitar</button>`:''}</td></tr>`).join('')}</tbody></table></div></div>`;
+ await sb.rpc('att_sync_people');await loadEmps();
+ const [un,st]=await Promise.all([sb.rpc('att_unlinked_pins'),sb.rpc('att_people_status')]);
+ const pend=un.data||[],L=st.data||[],fd=t=>new Date(t).toLocaleString('es-CO',{timeZone:TZ,dateStyle:'short',timeStyle:'short'});
+ const eq=x=>!x.dni?'<span class="st r">Sin DNI en TaskFlow</span>':!x.tf_active?'<span class="st x">Inactivo en TaskFlow</span>':x.punches>0?`<span class="st g">✓ Vinculado</span> <span class="note">último marcaje ${fd(x.last_at)}</span>`:'<span class="st o" title="Aún no llegó ningún marcaje del equipo con este DNI">Sin marcajes con este DNI</span>';
+ $('#v').innerHTML=`${pend.length?`<div class="card" style="border-color:var(--rd)"><b>⚠ Marcajes del equipo que no coinciden con ningún DNI</b><p class="note">El equipo (SenseFace) envió marcajes con un ID que no es el DNI de ningún colaborador de TaskFlow. Corrige el ID en el equipo para que sea su DNI exacto, o registra ese DNI en TaskFlow. Cuando coincidan, los marcajes se enlazan solos.</p><div class="tw"><table><thead><tr><th>ID recibido del equipo</th><th class="n">Marcajes</th><th>Último</th></tr></thead><tbody>
+ ${pend.map(x=>`<tr><td><b>${esc(x.pin)}</b></td><td class="n">${x.punches}</td><td>${fd(x.last_at)}</td></tr>`).join('')}</tbody></table></div></div>`:''}
+ <div class="card"><b>Colaboradores</b><p class="note">Los datos vienen de TaskFlow y no se editan aquí. El <b>DNI</b> es el usuario de acceso y también el ID con el que la persona está registrada en el equipo (SenseFace): al marcar, el equipo envía ese DNI y el marcaje se asigna solo. Para cambiar un DNI, o dar de baja a alguien, hazlo en TaskFlow.</p><div class="err" id="ee">${esc(err||(st.error?st.error.message:''))}</div><div class="tw"><table><thead><tr><th>Nombre</th><th>Usuario (DNI)</th><th>Área</th><th>Estado</th><th>Equipo</th></tr></thead><tbody>
+ ${L.map(x=>`<tr ${x.tf_active?'':'style="opacity:.6"'}><td><b>${esc(x.name)}</b></td><td class="mut">${x.dni?esc(x.dni):'–'}</td><td class="mut">${esc((areas.find(a=>a.id===x.area_id)||{}).name||'–')}</td><td class="mut">${x.tf_active?'Activo':'Inactivo'}</td><td>${eq(x)}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
-async function savePin(id){const v=$('#pin_'+id).value.trim();err='';if(!v){err='Escribe el ID del equipo';return viewEmps()}
- const r=await sb.rpc('att_link_employee',{p_user:id,p_pin:v});if(r.error)err=r.error.message;await loadEmps();viewEmps()}
-async function linkPending(i,pin){const id=$('#pp'+i).value;err='';if(!id){err='Elige una persona para el ID '+pin;return viewEmps()}
- const r=await sb.rpc('att_link_employee',{p_user:id,p_pin:pin});if(r.error)err=r.error.message;await loadEmps();viewEmps()}
-async function unlink(id){if(!confirm('¿Quitar el ID del equipo de '+nameOf(id)+'? Sus marcajes se conservan.'))return;
- err='';const r=await sb.rpc('att_unlink_employee',{p_user:id});if(r.error)err=r.error.message;await loadEmps();viewEmps()}
 
 /* ---------- Horarios y tolerancias (solo administrador) ---------- */
 let schedUser=null,schMonth=new Date().toLocaleDateString('sv',{timeZone:TZ}).slice(0,7),schRows=[],ovr=[];
