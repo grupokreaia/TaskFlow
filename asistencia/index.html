@@ -29,7 +29,7 @@ td.n,th.n{text-align:right}.chip{display:inline-block;border-radius:999px;paddin
 .mut{color:var(--mut)}.err{color:var(--rd);min-height:1.2em;font-size:13px}.note{font-size:13px;color:var(--mut)}
 .login{max-width:360px;margin:12vh auto}.login input{width:100%;margin:6px 0 10px}
 .we td{color:var(--mut)}.empty{padding:24px;text-align:center;color:var(--mut)}
-h3{margin:0 0 4px;font-size:16px}.ok{color:var(--gr);font-size:13px;min-height:1.2em}input[type=time],input[type=date]{min-width:110px}input[type=number]{width:90px}
+h3{margin:0 0 4px;font-size:16px}.ok{color:var(--gr);font-size:13px;min-height:1.2em}input[type=time],input[type=date]{min-width:110px}input[type=number]{width:90px}.tgl{position:relative;display:inline-block;width:50px;height:28px;flex:none}.tgl input{position:absolute;opacity:0;width:0;height:0;padding:0;border:0}.tgl span{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:.2s;cursor:pointer}.tgl span:before{content:'';position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}.tgl input:checked+span{background:var(--gr)}.tgl input:checked+span:before{transform:translateX(22px)}.tgl input:disabled+span{opacity:.4;cursor:not-allowed}.tgl input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
 .wk td{padding:5px 9px}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.cal .dh{font-size:12px;color:var(--mut);text-align:center;font-weight:600;padding:2px 0}
 .day{border:1px solid var(--line);border-radius:12px;min-height:74px;padding:6px 7px;background:var(--card);cursor:pointer;display:flex;flex-direction:column;gap:4px;text-align:left;font:inherit;color:var(--text)}
@@ -78,11 +78,12 @@ async function init(){
  const [p,a]=await Promise.all([sb.from('profiles').select('id,name,username,role,area_id,active').order('name'),sb.from('areas').select('*').order('name')]);
  profiles=p.data||[];areas=a.data||[];
  const c=await sb.from('att_settings').select('*').eq('id',1).maybeSingle();if(c.data)cfg=c.data;
- await sb.rpc('att_sync_people');await loadEmps();await countPend();render();if(isAdmin()&&pendN&&!location.hash)tab='reqs',render();
+ await sb.rpc('att_sync_people');await sb.rpc('att_auto_run');await loadEmps();await countPend();render();if(isAdmin()&&pendN&&!location.hash)tab='reqs',render();
 }
 async function countPend(){if(!isAdmin()){pendN=0;return}const r=await sb.rpc('att_pending_count');pendN=+r.data||0}
-async function loadEmps(){const r=await sb.from('att_employees').select('user_id,pin,active');emps=r.data||[];if(r.error)err='No se pudo leer: '+r.error.message}
+async function loadEmps(){const r=await sb.from('att_employees').select('user_id,pin,active,auto_punch');emps=r.data||[];if(r.error)err='No se pudo leer: '+r.error.message}
 const pinOf=id=>(emps.find(e=>e.user_id===id)||{}).pin||'';
+const autoOf=id=>!!(emps.find(e=>e.user_id===id)||{}).auto_punch;
 const nameOf=id=>(profiles.find(p=>p.id===id)||{}).name||'—';
 
 function loginView(msg){
@@ -223,7 +224,7 @@ async function viewMine(){
  $('#v').innerHTML=`<div class="card row">${visible.length>1?`<select id="who" onchange="viewUser=this.value;selDay=null;viewMine()">${opts}</select>`:''}
  <div class="seg"><button class="${mode==='today'?'on':''}" onclick="mode='today';selDay=null;viewMine()">Hoy</button><button class="${mode==='week'?'on':''}" onclick="mode='week';selDay=null;viewMine()">Semanal</button><button class="${mode==='month'?'on':''}" onclick="mode='month';viewMine()">Todo el mes</button><button class="${mode==='range'?'on':''}" onclick="mode='range';selDay=null;viewMine()">Rango de fechas</button></div>
  ${mode==='month'?`<input id="mo" type="month" value="${month}" onchange="month=this.value;selDay=null;viewMine()">`:''}${mode==='week'?weekCtl():''}${mode==='range'?rangeCtl():''}<span class="note" id="pinNote"></span>${isAdmin()||visible.length>1?'<button class="btn" style="margin-left:auto" onclick="exportDlg()">⬇ Exportar marcaje</button>':''}</div><div id="res"><div class="empty">Cargando…</div></div>`;
- const pin=pinOf(viewUser);$('#pinNote').textContent=pin?((isAdmin()||viewUser===me.id)?'DNI en el equipo: '+pin:''):'Sin DNI de TaskFlow vinculado al equipo';
+ const pin=pinOf(viewUser);$('#pinNote').textContent=(pin?((isAdmin()||viewUser===me.id)?'DNI en el equipo: '+pin:''):'Sin DNI de TaskFlow vinculado al equipo')+(autoOf(viewUser)?' · Auto-marcaje activo':'');
  if(mode==='today'){selDay=todayStr();$('#res').innerHTML='<div id="dd"></div>';return dayDetail(selDay)}
  if(mode==='week'||mode==='range')return viewPeriod();
  const first=month+'-01',last=monthLast(month);
@@ -255,7 +256,7 @@ async function dayDetail(date,scroll){
  if(dr.error){box.innerHTML=`<div class="card err">${esc(dr.error.message)}</div>`;return}
  const r=(dr.data||[])[0]||{},punches=pr.data||[],reqs=rq.data||[];const [c,t]=dayState(r);
  window._day={date,r};
- const pendSlots=new Set(reqs.filter(x=>x.status==='pending').map(x=>x.slot||Object.keys(x.proposed||{})[0])),own=viewUser===me.id&&!isAdmin(),canReq=own&&date<=todayStr();
+ const pendSlots=new Set(reqs.filter(x=>x.status==='pending').map(x=>x.slot||Object.keys(x.proposed||{})[0])),own=viewUser===me.id&&!isAdmin(),canReq=own&&date<=todayStr()&&!autoOf(viewUser);
  const KIND={in:'Entrada',break_out:'Salida a refrigerio',break_in:'Regreso de refrigerio',out:'Salida'};
  box.innerHTML=`<div class="card"><div class="row" style="justify-content:space-between"><h3>${dow(date)} ${esc(date.slice(8))}/${esc(date.slice(5,7))}/${esc(date.slice(0,4))} ${t?`<span class="chip ${c||'x'}" style="margin-left:6px;${c==='x'||c===''?'background:var(--line);color:var(--mut)':c==='b'?'background:var(--blb);color:var(--bl)':''}">${esc(r.status||t)}</span>`:''}</h3>
   <span class="note">${r.sched_start?'Horario '+hhmm2(r.sched_start)+'–'+hhmm2(r.sched_end)+(r.sched_bo?' · refrigerio '+hhmm2(r.sched_bo)+'–'+hhmm2(r.sched_bi):''):esc(r.status||'')}</span></div>
@@ -263,7 +264,7 @@ async function dayDetail(date,scroll){
   <div class="kpis">${[['Trabajadas',r.punches?fm(r.worked_min):'–'],['Requeridas',r.day_type==='workday'?fm(r.required_min):'–'],['Tardanza',r.day_type==='workday'&&r.entrada?late(r):'–'],['Extras',r.day_type==='workday'&&r.extra_min?fm(r.extra_min):'–']].map(([l,v])=>`<div class="kpi"><div class="v" style="font-size:18px">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
   ${r.flag?`<p class="note">⚠ ${esc(r.flag)}</p>`:''}
   <h3 style="margin-top:14px">Marcajes del día</h3>
-  ${punches.length?`<div class="tw"><table><thead><tr><th>Hora</th><th>Tipo</th><th>Origen</th><th>Nota</th></tr></thead><tbody>${punches.map(p=>`<tr style="${p.voided?'opacity:.5;text-decoration:line-through':''}"><td><b>${ft(p.punched_at)}</b></td><td>${p.kind_override?KIND[p.kind_override]:'<span class="mut">según el orden</span>'}</td><td>${p.source==='manual'?'Manual':'Equipo'}${p.voided?' · anulado':''}</td><td class="mut" style="white-space:normal">${esc(p.note||'')}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Sin marcajes este día.</p>'}
+  ${punches.length?`<div class="tw"><table><thead><tr><th>Hora</th><th>Tipo</th><th>Origen</th><th>Nota</th></tr></thead><tbody>${punches.map(p=>`<tr style="${p.voided?'opacity:.5;text-decoration:line-through':''}"><td><b>${ft(p.punched_at)}</b></td><td>${p.kind_override?KIND[p.kind_override]:'<span class="mut">según el orden</span>'}</td><td>${p.source==='manual'?'Manual':p.source==='auto'?'Automático':'Equipo'}${p.voided?' · anulado':''}</td><td class="mut" style="white-space:normal">${esc(p.note||'')}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Sin marcajes este día.</p>'}
   ${own?'<p class="note">Cada marcaje que quieras corregir lleva su propia solicitud.</p>':''}${reqs.length?`<h3 style="margin-top:14px">Solicitudes de cambio</h3>${reqs.map(x=>`<div class="req"><div class="h"><span class="tag ${x.status}">${x.status==='pending'?'Pendiente':x.status==='approved'?'Aprobada':'Rechazada'}</span><b>${esc(x.reason)}</b></div><div class="pl">${esc(x.description)}</div><div class="pl mut">Pedido: ${propText(x.proposed)}</div>${x.decision_note?`<div class="pl">Respuesta: ${esc(x.decision_note)}</div>`:''}</div>`).join('')}`:''}
   <div class="row" style="margin-top:12px">${isAdmin()?`<button class="btn" onclick="editForm()">✏️ Editar marcajes</button>`:''}</div></div>`;
  if(scroll)box.scrollIntoView({behavior:'smooth',block:'nearest'});
@@ -330,15 +331,20 @@ async function doDecide(id,ok){const note=ok?null:$('#jN').value.trim();if(!ok&&
  const r=await sb.rpc('att_decide_request',{p_id:id,p_approve:ok,p_note:note});if(r.error){$('#aE').textContent=r.error.message;return}closeModal();await countPend();viewReqs()}
 
 /* ---------- Empleados (solo administrador) ---------- */
+async function setAuto(id,on,el){
+ if(on&&!confirm('¿Activar el Auto-Marcaje de '+nameOf(id)+'?\n\nSe registrarán sus marcajes a la hora exacta de su horario (entrada, salida a refrigerio, regreso y salida), desde hoy. No necesitará marcar en el equipo ni pedir cambios.')){el.checked=false;return}
+ if(!on&&!confirm('¿Desactivar el Auto-Marcaje de '+nameOf(id)+'?\n\nYa no se crearán más marcajes automáticos. Los que ya se registraron se conservan.')){el.checked=true;return}
+ el.disabled=true;err='';const r=await sb.rpc('att_set_auto',{p_user:id,p_on:on});
+ if(r.error)err=r.error.message;await loadEmps();viewEmps()}
 async function viewEmps(){
  await sb.rpc('att_sync_people');await loadEmps();
  const [un,st]=await Promise.all([sb.rpc('att_unlinked_pins'),sb.rpc('att_people_status')]);
  const pend=un.data||[],L=st.data||[],fd=t=>new Date(t).toLocaleString('es-CO',{timeZone:TZ,dateStyle:'short',timeStyle:'short'});
- const eq=x=>!x.dni?'<span class="st r">Sin DNI en TaskFlow</span>':!x.tf_active?'<span class="st x">Inactivo en TaskFlow</span>':x.punches>0?`<span class="st g">✓ Vinculado</span> <span class="note">último marcaje ${fd(x.last_at)}</span>`:'<span class="st o" title="Aún no llegó ningún marcaje del equipo con este DNI">Sin marcajes con este DNI</span>';
+ const eq=x=>x.auto_punch?'<span class="st x" title="Su marcaje se registra solo, según su horario">No usa el equipo</span>':!x.dni?'<span class="st r">Sin DNI en TaskFlow</span>':!x.tf_active?'<span class="st x">Inactivo en TaskFlow</span>':x.punches>0?`<span class="st g">✓ Vinculado</span> <span class="note">último marcaje ${fd(x.last_at)}</span>`:'<span class="st o" title="Aún no llegó ningún marcaje del equipo con este DNI">Sin marcajes con este DNI</span>';
  $('#v').innerHTML=`${pend.length?`<div class="card" style="border-color:var(--rd)"><b>⚠ Marcajes del equipo que no coinciden con ningún DNI</b><p class="note">El equipo (SenseFace) envió marcajes con un ID que no es el DNI de ningún colaborador de TaskFlow. Corrige el ID en el equipo para que sea su DNI exacto, o registra ese DNI en TaskFlow. Cuando coincidan, los marcajes se enlazan solos.</p><div class="tw"><table><thead><tr><th>ID recibido del equipo</th><th class="n">Marcajes</th><th>Último</th></tr></thead><tbody>
  ${pend.map(x=>`<tr><td><b>${esc(x.pin)}</b></td><td class="n">${x.punches}</td><td>${fd(x.last_at)}</td></tr>`).join('')}</tbody></table></div></div>`:''}
- <div class="card"><b>Colaboradores</b><p class="note">Los datos vienen de TaskFlow y no se editan aquí. El <b>DNI</b> es el usuario de acceso y también el ID con el que la persona está registrada en el equipo (SenseFace): al marcar, el equipo envía ese DNI y el marcaje se asigna solo. Para cambiar un DNI, o dar de baja a alguien, hazlo en TaskFlow.</p><div class="err" id="ee">${esc(err||(st.error?st.error.message:''))}</div><div class="tw"><table><thead><tr><th>Nombre</th><th>Usuario (DNI)</th><th>Área</th><th>Estado</th><th>Equipo</th></tr></thead><tbody>
- ${L.map(x=>`<tr ${x.tf_active?'':'style="opacity:.6"'}><td><b>${esc(x.name)}</b></td><td class="mut">${x.dni?esc(x.dni):'–'}</td><td class="mut">${esc((areas.find(a=>a.id===x.area_id)||{}).name||'–')}</td><td class="mut">${x.tf_active?'Activo':'Inactivo'}</td><td>${eq(x)}</td></tr>`).join('')}</tbody></table></div></div>`;
+ <div class="card"><b>Colaboradores</b><p class="note">Los datos vienen de TaskFlow y no se editan aquí. El <b>DNI</b> es el usuario de acceso y también el ID con el que la persona está registrada en el equipo (SenseFace): al marcar, el equipo envía ese DNI y el marcaje se asigna solo. Para cambiar un DNI, o dar de baja a alguien, hazlo en TaskFlow.</p><div class="err" id="ee">${esc(err||(st.error?st.error.message:''))}</div><div class="tw"><table><thead><tr><th>Nombre</th><th>Usuario (DNI)</th><th>Área</th><th>Estado</th><th>Equipo</th><th>Auto-Marcaje</th></tr></thead><tbody>
+ ${L.map(x=>`<tr ${x.tf_active?'':'style="opacity:.6"'}><td><b>${esc(x.name)}</b></td><td class="mut">${x.dni?esc(x.dni):'–'}</td><td class="mut">${esc((areas.find(a=>a.id===x.area_id)||{}).name||'–')}</td><td class="mut">${x.tf_active?'Activo':'Inactivo'}</td><td>${eq(x)}</td><td><label class="tgl" title="${!x.dni?'Primero registra el DNI en TaskFlow':!x.tf_active?'Está inactivo en TaskFlow':'Registrar su marcaje automáticamente según su horario'}"><input type="checkbox" ${x.auto_punch?'checked':''} ${(!x.dni||(!x.tf_active&&!x.auto_punch))?'disabled':''} onchange="setAuto('${x.user_id}',this.checked,this)" aria-label="Auto-Marcaje de ${esc(x.name)}"><span></span></label></td></tr>`).join('')}</tbody></table></div><p class="note" style="margin-bottom:0">Auto-Marcaje: con el interruptor activado, el sistema registra la entrada, la salida a refrigerio, el regreso y la salida a la hora exacta de su horario. Esa persona no marca en el equipo ni pide cambios. No se crea nada en descansos, feriados, licencias, vacaciones ni descansos médicos.</p></div>`;
 }
 
 /* ---------- Horarios y tolerancias (solo administrador) ---------- */
