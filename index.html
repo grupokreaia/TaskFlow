@@ -96,6 +96,7 @@ const eff=()=>(vas&&U(vas))||me;
 let priv={},privErr=false;
 const isReal=()=>me&&me.role==='admin';
  const ctlOk=()=>{if(!me||me.active===false)return false;if(me.role==='admin')return true;const a=areas.find(x=>x.id===me.area_id);return !!a&&a.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()==='administracion'};
+ const visOk=()=>{if(!me||me.active===false)return false;if(me.role==='admin')return true;const a=areas.find(x=>x.id===me.area_id);return !!a&&['visual','area visual'].includes(a.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase())};
 const isAdmin=()=>{const e=eff();return e&&e.role==='admin'};
 const canAct=t=>!!(me&&!vas&&t.owner===me.username);
 const canStart=t=>canAct(t)&&t.status==='todo';
@@ -201,7 +202,7 @@ function onNotif(p){const n=p&&p.new;if(!n||n.user_id!==uid)return;toast((nIcon[
  if(n.kind==='urgent'&&'Notification' in window&&Notification.permission==='granted')showN(n.title,n.body,'n-'+n.id);loadNotifs()}
 function notifM(){snap=new Set(notifs.filter(n=>!n.read_at).map(n=>n.id));drawN();if(snap.size)sb.rpc('mark_notifications_read').then(loadNotifs)}
 function drawN(){showM(`<h2>🔔 Notificaciones</h2><div class="meta">Aquí queda el registro de cuando una tarea pasa a urgente o está por vencer.</div>
- ${notifs.map(n=>{const t=n.task_id&&T(n.task_id);return`<div class="nt ${snap.has(n.id)?'un':''}" ${t?`onclick="closeM();openT('${t.id}')"`:''}><div class="ic">${nIcon[n.kind]||'🔔'}</div><div style="flex:1"><b>${esc(n.title)}</b><div>${esc(n.body)}</div><span>${ago(n.created_at)}</span></div></div>`}).join('')||'<div class="empty">Aún no tienes notificaciones.</div>'}
+ ${notifs.map(n=>{const t=n.task_id&&T(n.task_id);return`<div class="nt ${snap.has(n.id)?'un':''}" ${t?`onclick="closeM();openT('${t.id}')"`:(n.dedupe||'').startsWith('vis:')?`onclick="location.href='visual/?p=${esc(n.dedupe.split(':')[1])}'"`:''}><div class="ic">${(n.dedupe||'').startsWith('vis:')?'📱':nIcon[n.kind]||'🔔'}</div><div style="flex:1"><b>${esc(n.title)}</b><div>${esc(n.body)}</div><span>${ago(n.created_at)}</span></div></div>`}).join('')||'<div class="empty">Aún no tienes notificaciones.</div>'}
  <div class="row"><button class="btn" onclick="closeM()">Cerrar</button></div>`)}
 setInterval(()=>{if(uid){loadNotifs();checkAccess()}},12e4);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&uid){checkAccess();loadNotifs()}});
@@ -226,6 +227,7 @@ function menuHtml(){const adm=isReal(),np='Notification' in window?Notification.
  <button onclick="menuGo(photoM)">📷 Mi foto de perfil</button>
       <button onclick="location.href='asistencia/'">🕒 Asistencia${attPend?` <i style="background:#F94C1B;color:#fff;border-radius:99px;font-style:normal;font-size:11px;padding:1px 7px;margin-left:6px">${attPend}</i>`:''}</button>
   ${ctlOk()?`<button onclick="location.href='control/'">📊 Control administrativo</button>`:''}
+  ${visOk()?`<button onclick="location.href='visual/'">📱 Área Visual · Publicaciones</button>`:''}
  <button onclick="menuGo(reportM)">📄 Reporte PDF</button>
  <button onclick="menuGo(pushM)">📲 Avisos con la app cerrada</button>
  ${np==='default'?'<button onclick="enableNotif()">🔔 Activar notificaciones</button>':np==='granted'?'<button style="cursor:default">🔔 Notificaciones activas</button>':np==='denied'?'<button style="cursor:default">🔕 Bloqueadas en el navegador</button>':''}

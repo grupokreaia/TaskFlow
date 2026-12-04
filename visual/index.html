@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F94C1B">
+<title>Grupo Krea Capital · Área Visual</title>
+<link rel="icon" href="../icon-192.png?v=2">
+<script>try{var _t=localStorage.getItem("tf_theme");if(_t==="light"||_t==="dark")document.documentElement.dataset.theme=_t}catch(e){}</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#f6f5f4;--card:#fff;--text:#2b2a2a;--mut:#6a6968;--line:#e6e3e1;--acc:#F94C1B;--accb:#c2380c;--sel:#ffe9e2;--sh:0 4px 20px rgba(60,40,30,.08)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161515;--card:#232120;--text:#f1eeec;--mut:#a5a09d;--line:#38342f;--sel:#3d241c;--sh:0 4px 24px rgba(0,0,0,.45)}}
+:root[data-theme="dark"]{--bg:#161515;--card:#232120;--text:#f1eeec;--mut:#a5a09d;--line:#38342f;--sel:#3d241c;--sh:0 4px 24px rgba(0,0,0,.45)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-top:env(safe-area-inset-top,0px)}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--acc)}
+.bar{height:4px;background:linear-gradient(90deg,#F94C1B,#F5B731)}
+.top{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+.top img{height:34px}.tit{display:flex;align-items:center;gap:8px;margin-right:auto}.back{display:grid;place-items:center;width:44px;height:44px;flex:none;color:var(--text);border-radius:10px}.back:hover{background:var(--sel)}.back:focus-visible{outline:2px solid var(--acc)}.back svg{width:34px;height:34px}
+.brand{font-weight:800;line-height:1.15}.brand span{display:block;color:var(--acc);font-size:13px}
+.btn{border:1px solid var(--line);background:var(--card);padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:600;min-height:40px;text-decoration:none;color:var(--text);display:inline-flex;align-items:center;gap:6px}
+.btn.p{background:var(--accb);border-color:var(--accb);color:#fff}
+.shell{display:grid;grid-template-columns:240px minmax(0,1fr);gap:24px;max-width:1400px;margin:0 auto;padding:18px 16px 40px}
+.side{position:sticky;top:12px;align-self:start;display:flex;flex-direction:column;gap:4px}
+.side h4{margin:14px 12px 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.nav{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;border-radius:10px;padding:10px 12px;cursor:pointer;text-align:left;color:var(--mut);min-height:44px;white-space:nowrap}
+.nav i{width:8px;height:8px;border-radius:50%;background:var(--acc);flex:none}
+.nav.on{background:var(--sel);color:var(--text);font-weight:700}
+.badge{margin-left:auto;background:#ef444426;color:#d63a3a;border-radius:99px;font-size:12px;font-weight:700;padding:1px 8px}
+h1{margin:0;font-size:24px}.sub{color:var(--mut);margin:4px 0 16px}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:16px}
+.tab{border:0;background:none;padding:10px 14px;cursor:pointer;color:var(--mut);border-bottom:2px solid transparent;white-space:nowrap;min-height:44px}
+.tab.on{color:var(--text);font-weight:700;border-bottom-color:var(--acc)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.kpis .card{margin:0}
+.k{color:var(--mut);font-size:12px;letter-spacing:.05em;text-transform:uppercase}.v{font-size:30px;font-weight:800}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:14px}
+table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-size:12px;color:var(--mut);text-transform:uppercase}
+tr:last-child td{border-bottom:0}tr.hl td{background:var(--sel)}
+.st{border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.st.prog{background:#dde8fb;color:#1f4690}.st.pub{background:#dcefe0;color:#1d5c2c}.st.falta{background:#fdeec4;color:#6e4c00}
+.empty{color:var(--mut);text-align:center;padding:28px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sp{justify-content:space-between}
+input[type=text],textarea{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:40px}
+.cal{min-width:760px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.day{min-height:92px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;font-size:12px}
+.day.off{opacity:.45}.day.today{border:2px solid var(--acc)}
+.day button{border:0;border-radius:6px;padding:3px 6px;text-align:left;cursor:pointer;font-size:11px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note{max-width:460px;margin:60px auto;padding:20px;text-align:center}
+@media(max-width:820px){
+ .shell{grid-template-columns:minmax(0,1fr);gap:12px}
+ .side{position:static;flex-direction:row;overflow-x:auto;padding-bottom:4px}
+ .side h4{display:none}.nav{width:auto}.badge{margin-left:4px}
+}
+.ov{position:fixed;inset:0;background:#0008;display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;overflow:auto;z-index:10}
+.dlg{width:100%;max-width:720px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.dlg h2{margin:0 0 4px;font-size:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:12px 0}
+label.f{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:13px}
+label.f b{color:#e5484d}
+label.f input,label.f select,label.f textarea{width:100%;font-weight:400;font-size:15px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:42px}
+label.f input[readonly]{background:var(--bg);color:var(--mut)}
+.err{color:#e5484d;font-weight:600;min-height:22px}
+.alert{border:2px solid #F5B731;background:var(--card);border-radius:14px;padding:12px 16px;margin-bottom:16px}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.filtros input{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:40px}
+.btn.on{background:var(--text);border-color:var(--text);color:var(--bg)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px;margin-bottom:12px}
+.cols .card{margin:0}
+.card h3{margin:0 0 10px;font-size:16px}
+.br{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:10px;align-items:center;padding:5px 0;font-size:13px}
+.br .tr{height:10px}.br .tr span{display:block;height:100%;background:var(--acc);border-radius:0 4px 4px 0}
+.br .n{font-weight:700;text-align:right;min-width:74px}.br .n small{color:var(--mut);font-weight:400;margin-left:6px}
+.mej li{margin-bottom:6px}
+.delta{color:var(--mut);font-size:13px}
+.btn.s{min-height:32px;padding:4px 10px;font-size:13px}
+</style></head>
+<body>
+<div class="bar"></div>
+<div id="app"><div class="note">Cargando…</div></div>
+<div id="modal"></div>
+<script>
+const SB_URL='https://xlxlvodttebgjkskkkti.supabase.co',SB_KEY='sb_publishable_cVkWbrGXdP0BxiuGWHBpeg_L0jlT_mt';
+const sb=supabase.createClient(SB_URL,SB_KEY);   // misma sesión que TaskFlow (mismo sitio y mismo almacenamiento)
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const REDES=['Facebook','Instagram','TikTok','YouTube'];
+const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+let me=null,users=[],areas=[],cuentas=[],pubs=[],sols=[],metas=[];
+let sec='resumen',tabPub='todas',tabSol='pendientes',mes=null,focus=null;
+
+const TIPOS=['Reel / video corto','Imagen','Carrusel','Historia','Video largo','En vivo'];
+const OBJETIVOS=['Captar contactos','Dar a conocer','Informar avance de obra','Testimonio'];
+let avisados=new Set();
+const isAdmin=()=>me&&me.role==='admin';
+const uname=id=>(users.find(u=>u.id===id)||{}).name||'—';
+const cname=id=>(cuentas.find(c=>c.id===id)||{}).nombre||'—';
+const hoy=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const fdia=f=>f.slice(8,10)+'/'+f.slice(5,7)+'/'+f.slice(0,4);
+const fhora=h=>String(h).slice(0,5);
+// Estado que se muestra: al llegar la hora ya cuenta como publicada, con o sin enlace
+const est=p=>p.estado==='programado'&&Date.parse(p.programado_at)>Date.now()?'prog':p.enlace_url?'pub':'falta';
+const EST={prog:'Programado',pub:'Publicado',falta:'Publicado · falta enlace'};
+const chip=p=>`<span class="st ${est(p)}">${EST[est(p)]}</span>`;
+const link=(u,t)=>u&&/^https?:\/\//i.test(u)?`<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`:'—';
+const lunes=()=>{const d=new Date(hoy()+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d};
+const iso=d=>d.toISOString().slice(0,10);
+
+async function all(table,order){let out=[];for(let i=0;;i+=1000){const r=await sb.from(table).select('*').order(order).range(i,i+999);if(r.error)throw r.error;out=out.concat(r.data);if(r.data.length<1000)return out}}
+async function load(){
+ const [u,a,c,p,s,mt]=await Promise.all([all('profiles','name'),all('areas','name'),all('vis_cuentas','nombre'),all('vis_publicaciones','programado_at'),all('vis_solicitudes','created_at'),all('vis_metas','vigente_desde')]);
+ users=u;areas=a;cuentas=c;pubs=p;sols=s;metas=mt;
+}
+async function refresh(){try{await load();render();exigirEnlace()}catch(e){console.error(e)}}
+
+const mio=p=>p.responsable===me.id;
+const abierta=p=>sols.find(s=>s.publicacion_id===p.id&&(s.estado==='pendiente'||(s.estado==='aprobada'&&!s.usada_at)));
+const permiso=p=>{const s=abierta(p);return!!s&&s.estado==='aprobada'&&s.user_id===me.id};
+const puedeEditar=p=>isAdmin()||(mio(p)&&(est(p)==='prog'||permiso(p)));
+const sinEnlace=()=>pubs.filter(p=>mio(p)&&est(p)==='falta');
+function acciones(p){
+ const b=(a,t,c='')=>`<button class="btn s ${c}" data-${a}="${p.id}">${t}</button>`,s=abierta(p);let h='';
+ if(est(p)==='falta'&&(mio(p)||isAdmin()))h+=b('enlace','Poner enlace','p');
+ if(puedeEditar(p))h+=b('editar','Corregir');
+ else if(mio(p))h+=s?'<span class="sub" style="margin:0">Solicitud enviada</span>':b('pedir','Pedir corrección');
+ if(isAdmin())h+=b('borrar','Eliminar');
+ return`<div class="row" style="flex-wrap:nowrap">${h||'—'}</div>`;
+}
+
+// ---------- ventanas: solo se cierran con sus botones ----------
+const cerrar=()=>{$('#modal').innerHTML=''};
+const abierto=()=>!!$('#modal').firstChild;
+const ventana=(t,sub,body,ok,id)=>{$('#modal').innerHTML=`<div class="ov"><form class="dlg" id="frm" data-modo="${id.modo}" data-id="${id.id||''}" role="dialog" aria-modal="true" aria-label="${t}" novalidate><h2>${t}</h2><div class="sub">${sub}</div>${body}<div class="err" role="alert"></div><div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-cerrar="1">${id.no||'Cancelar'}</button><button type="submit" class="btn p">${ok}</button></div></form></div>`};
+const opts=(list,v,ph='Elige…')=>`<option value="">${ph}</option>`+list.map(x=>{const [k,t]=Array.isArray(x)?x:[x,x];return`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(t)}</option>`}).join('');
+const campo=(t,ctrl,req)=>`<label class="f"><span>${t}${req?' <b aria-hidden="true">*</b>':''}</span>${ctrl}</label>`;
+const redesDe=(cid,actual)=>{const c=cuentas.find(x=>x.id===cid),l=c?c.redes.slice():[];if(actual&&c&&!l.includes(actual))l.push(actual);return l};
+
+function formPub(p){
+ const ctas=cuentas.filter(c=>c.activa||(p&&c.id===p.cuenta_id));
+ if(!ctas.length){alert(isAdmin()?'Primero agrega una cuenta en la sección Cuentas.':'Aún no hay cuentas. Pide al administrador que las agregue.');return}
+ const v=p||{fecha:hoy(),estado:'programado'},i=(n,type,val,extra='')=>`<input name="${n}" type="${type}" value="${esc(val||'')}" ${extra}>`;
+ ventana(p?'Corregir publicación':'Nueva publicación','Los campos con * son obligatorios.',`<div class="grid">
+ ${campo('Día',i('fecha','date',v.fecha,'required'),1)}${campo('Hora',i('hora','time',v.hora?fhora(v.hora):'','required'),1)}
+ ${campo('Cuenta',`<select name="cuenta_id" required>${opts(ctas.map(c=>[c.id,c.nombre]),v.cuenta_id)}</select>`,1)}
+ ${campo('Red social',`<select name="red" required>${opts(redesDe(v.cuenta_id,v.red),v.red,v.cuenta_id?'Elige…':'Elige primero la cuenta')}</select>`,1)}
+ ${campo('Tipo de publicación',`<select name="tipo" required>${opts(TIPOS,v.tipo)}</select>`,1)}
+ ${campo('Objetivo',`<select name="objetivo" required>${opts(OBJETIVOS,v.objetivo)}</select>`,1)}
+ ${campo('Estado',`<select name="estado" required><option value="programado" ${v.estado==='programado'?'selected':''}>Programado</option><option value="publicado" ${v.estado==='publicado'?'selected':''}>Publicado</option></select>`,1)}
+ ${campo('Responsable',`<input type="text" value="${esc(p?uname(p.responsable):me.name)}" readonly>`)}
+ ${campo('Tema',i('tema','text',v.tema,'required maxlength="200"'),1)}
+ ${campo('Archivo en Drive (enlace)',i('drive_url','url',v.drive_url,'required placeholder="https://"'),1)}
+ <div data-solo-pub>${campo('Enlace de Publicación',i('enlace_url','url',v.enlace_url,'placeholder="https://"'),1)}</div>
+ ${campo('Inversión en pauta (S/)',i('inversion','number',v.inversion,'min="0" step="0.01"'))}
+ </div>${campo('Texto de la publicación y hashtags',`<textarea name="texto" rows="3">${esc(v.texto||'')}</textarea>`)}`,p?'Guardar corrección':'Registrar',{modo:p?'editar':'nueva',id:p&&p.id});
+ ajustarEnlace();
+}
+function ajustarEnlace(){const f=$('#frm'),box=f&&f.querySelector('[data-solo-pub]');if(!box)return;const pub=f.estado.value==='publicado';box.hidden=!pub;f.enlace_url.required=pub}
+function formEnlace(p){ventana('Falta el Enlace de Publicación',`«${esc(p.tema)}» · ${esc(cname(p.cuenta_id))} · ${esc(p.red)} · ${fdia(p.fecha)} ${fhora(p.hora)}`,campo('Enlace de Publicación','<input name="enlace_url" type="url" required placeholder="https://">',1),'Guardar enlace',{modo:'enlace',id:p.id,no:'Más tarde'})}
+function formPedir(p){ventana('Pedir permiso de corrección',`«${esc(p.tema)}» ya está publicada. El administrador debe aprobar el cambio.`,campo('¿Qué necesitas corregir y por qué?','<textarea name="motivo" rows="3" required></textarea>',1),'Enviar solicitud',{modo:'pedir',id:p.id})}
+// Al llegar la hora se pide el enlace (una vez por publicación en cada visita; el aviso fijo permanece)
+function exigirEnlace(){if(abierto())return;const p=sinEnlace().find(x=>!avisados.has(x.id));if(p){avisados.add(p.id);formEnlace(p)}}
+
+async function enviar(f){
+ const modo=f.dataset.modo,id=f.dataset.id,err=f.querySelector('.err'),btn=f.querySelector('[type=submit]');
+ const d=Object.fromEntries([...new FormData(f)].map(([k,v])=>[k,String(v).trim()]));
+ const faltan=[...f.querySelectorAll('[required]')].filter(x=>!x.value.trim()).map(x=>x.closest('label').querySelector('span').firstChild.textContent.trim());
+ if(faltan.length){err.textContent='Falta completar: '+faltan.join(', ');return}
+ if(d.estado==='programado')delete d.enlace_url;
+ if(modo==='editar'&&est(pubs.find(p=>p.id===id))!=='prog'&&!confirm('Vas a cambiar una publicación que ya salió. ¿Confirmas la corrección?'))return;
+ if(modo==='meta'&&!confirm('¿Guardar las funciones y metas de '+uname(id)+'?'))return;
+ btn.disabled=true;err.textContent='';
+ const r=await(modo==='meta'?guardarMeta(id,d):modo==='nueva'?sb.rpc('vis_registrar',{d}):modo==='editar'?sb.rpc('vis_editar',{p_id:id,d}):modo==='enlace'?sb.rpc('vis_poner_enlace',{p_id:id,p_url:d.enlace_url}):sb.rpc('vis_pedir_correccion',{p_id:id,p_motivo:d.motivo}));
+ if(r.error){btn.disabled=false;err.textContent=r.error.message;return}
+ cerrar();await refresh();
+}
+
+const abiertas=()=>isAdmin()?sols.filter(s=>s.estado==='pendiente').length:sols.filter(s=>s.user_id===me.id&&s.estado==='aprobada'&&!s.usada_at).length;
+const SECS={resumen:'Resumen',calendario:'Calendario',publicaciones:'Publicaciones',solicitudes:'Solicitudes',cuentas:'Cuentas',metas:'Metas por usuario',dashboard:'Dashboard',equipo:'Equipo'};
+const SOLO_ADMIN=['cuentas','dashboard','equipo'];
+
+function side(){
+ const n=abiertas(),falta=pubs.filter(p=>est(p)==='falta'&&(isAdmin()||p.responsable===me.id)).length;
+ const item=k=>`<button class="nav ${sec===k?'on':''}" data-sec="${k}" ${sec===k?'aria-current="page"':''}><i></i>${k==='metas'&&!isAdmin()?'Mis metas':SECS[k]}${k==='solicitudes'&&n?`<span class="badge">${n}</span>`:''}${k==='publicaciones'&&falta?`<span class="badge">${falta}</span>`:''}</button>`;
+ return`<nav class="side" aria-label="Secciones">${['resumen','calendario','publicaciones','solicitudes',...(isAdmin()?[]:['metas'])].map(item).join('')}${isAdmin()?'<h4>Administración</h4>'+['cuentas','metas','dashboard','equipo'].map(item).join(''):''}</nav>`;
+}
+const head=(t,s,right='')=>`<div class="row sp"><div><h1>${t}</h1><div class="sub">${s}</div></div>${right}</div>`;
+const tabs=(list,cur,attr)=>`<div class="tabs">${list.map(([k,t])=>`<button class="tab ${cur===k?'on':''}" data-${attr}="${k}">${t}</button>`).join('')}</div>`;
+
+function tabla(list){
+ if(!list.length)return'<div class="card empty">No hay publicaciones para mostrar.</div>';
+ return`<div class="scroll"><table><thead><tr><th>Acciones</th><th>Día</th><th>Hora</th><th>Cuenta</th><th>Red social</th><th>Tipo</th><th>Objetivo</th><th>Tema</th><th>Responsable</th><th>Estado</th><th>Drive</th><th>Enlace de Publicación</th></tr></thead><tbody>
+ ${list.map(p=>`<tr class="${focus===p.id?'hl':''}" id="p-${p.id}"><td>${acciones(p)}</td><td>${fdia(p.fecha)}</td><td>${fhora(p.hora)}</td><td>${esc(cname(p.cuenta_id))}</td><td>${esc(p.red)}</td><td>${esc(p.tipo)}</td><td>${esc(p.objetivo)}</td><td>${esc(p.tema)}</td><td>${esc(uname(p.responsable))}</td><td>${chip(p)}</td><td>${link(p.drive_url,'Archivo')}</td><td>${link(p.enlace_url,'Ver')}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+// ---------- Dashboard (solo administrador) ----------
+let per='semana',dDesde='',dHasta='';
+const H=36e5;
+// Puntualidad al registrar el enlace: hasta 2 h a tiempo; de 2 a 24 h tarde; más de 24 h incumplido
+function punt(p){
+ if(est(p)==='prog')return null;
+ const t0=Date.parse(p.programado_at);
+ if(p.enlace_url){const d=Date.parse(p.enlace_at||p.programado_at)-t0;return d<=2*H?'atiempo':d<=24*H?'tarde':'incumplido'}
+ const d=Date.now()-t0;return d<=2*H?'pendiente':d<=24*H?'tarde':'incumplido';
+}
+function puntaje(l){const c={atiempo:0,tarde:0,incumplido:0,pendiente:0};l.forEach(p=>{const k=punt(p);if(k)c[k]++});const m=c.atiempo+c.tarde+c.incumplido;c.medidas=m;c.pct=m?Math.round(c.atiempo*100/m):null;return c}
+const dia=(f,n)=>{const d=new Date(f+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return iso(d)};
+const dias=(a,b)=>Math.round((Date.parse(b+'T12:00:00Z')-Date.parse(a+'T12:00:00Z'))/864e5);
+function rango(){
+ const t=hoy();let ini,fin,pIni,pCorte;
+ if(per==='semana'){ini=iso(lunes());fin=dia(ini,6);pIni=dia(ini,-7);pCorte=dia(pIni,Math.max(0,Math.min(6,dias(ini,t))))}
+ else if(per==='mes'){const [y,m]=t.split('-').map(Number),u=(a,b,c)=>iso(new Date(Date.UTC(a,b,c,12)));ini=u(y,m-1,1);fin=u(y,m,0);pIni=u(y,m-2,1);const ult=u(y,m-1,0);pCorte=dia(pIni,Number(t.slice(8))-1);if(pCorte>ult)pCorte=ult}
+ else{ini=dDesde||dia(t,-29);fin=dHasta||t;if(fin<ini)[ini,fin]=[fin,ini];const n=dias(ini,fin)+1;pIni=dia(ini,-n);pCorte=dia(pIni,Math.max(0,Math.min(n-1,dias(ini,t))))}
+ return{ini,fin,pIni,pCorte};
+}
+const salidas=l=>l.filter(p=>est(p)!=='prog');
+const delta=(a,b)=>a===b?'igual que antes':(a>b?'▲ '+(a-b)+' más':'▼ '+(b-a)+' menos');
+function barras(titulo,items,cur,prev,campo){
+ const f=items.map(([k,t])=>({t,n:salidas(cur).filter(p=>p[campo]===k).length,a:salidas(prev).filter(p=>p[campo]===k).length}));
+ const max=Math.max(1,...f.map(x=>x.n));
+ return`<div class="card"><h3>${titulo}</h3>${f.length?f.map(x=>`<div class="br" title="${esc(x.t)}: ${x.n} ahora, ${x.a} en el período anterior"><span>${esc(x.t)}</span><div class="tr">${x.n?`<span style="width:${x.n/max*100}%"></span>`:''}</div><span class="n">${x.n}<small>antes ${x.a}</small></span></div>`).join(''):'<div class="empty">Sin datos.</div>'}</div>`;
+}
+function equipoVisual(){
+ const norm=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase();
+ const va=areas.filter(a=>['visual','area visual'].includes(norm(a.name))).map(a=>a.id);
+ return users.filter(u=>u.active!==false&&u.role!=='admin'&&va.includes(u.area_id));
+}
+// Puntos de mejora calculados con reglas fijas a partir de los registros
+function mejoras(cur,prev,r){
+ const m=[],empezo=r.ini<=hoy(),visual=equipoVisual();
+ users.forEach(u=>{const n=pubs.filter(p=>p.responsable===u.id&&est(p)==='falta').length;if(n)m.push(`${u.name}: ${n} publicación(es) sin Enlace de Publicación. Pedir que las registre.`)});
+ users.forEach(u=>{const c=puntaje(cur.filter(p=>p.responsable===u.id));if(c.medidas>=3&&c.pct<80)m.push(`${u.name}: puntualidad de ${c.pct}% (por debajo de 80%). Registrar el enlace dentro de las 2 horas.`)});
+ if(empezo){
+  visual.forEach(u=>{if(!cur.some(p=>p.responsable===u.id))m.push(`${u.name}: sin publicaciones registradas en este período.`)});
+  cuentas.filter(c=>c.activa).forEach(c=>{
+   const a=salidas(cur).filter(p=>p.cuenta_id===c.id).length,b=salidas(prev).filter(p=>p.cuenta_id===c.id).length;
+   if(!cur.some(p=>p.cuenta_id===c.id))m.push(`Cuenta «${c.nombre}»: sin publicaciones en este período.`);
+   else{if(b>=3&&a<=b*0.7)m.push(`Cuenta «${c.nombre}»: bajó de ${b} a ${a} publicaciones frente al período anterior.`);
+    const sin=c.redes.filter(x=>!cur.some(p=>p.cuenta_id===c.id&&p.red===x));if(sin.length)m.push(`Cuenta «${c.nombre}»: nada en ${sin.join(', ')} en este período.`)}
+  });
+  if(cur.length){const sin=OBJETIVOS.filter(o=>!cur.some(p=>p.objetivo===o));if(sin.length)m.push(`Sin contenido con objetivo: ${sin.join(', ')}.`)}
+ }
+ users.forEach(u=>{const n=sols.filter(s=>{const f=s.created_at.slice(0,10);return s.user_id===u.id&&f>=r.ini&&f<=r.fin}).length;if(n>=3)m.push(`${u.name}: ${n} pedidos de corrección en el período. Revisar los datos antes de registrar.`)});
+ const ref=r.fin<hoy()?r.fin:hoy();
+ visual.forEach(u=>{const a=avance(u.id,ref);if(!a||a.estado==='cumplida')return;
+  if(a.estado==='nocumplida')m.push(`${u.name}: no cumplió su meta (${a.hechas} de ${a.meta.cantidad}) del ${fdia(a.ini)} al ${fdia(a.fin)}.`);
+  else if(a.hechas+a.prog<a.meta.cantidad)m.push(`${u.name}: le faltan ${a.meta.cantidad-a.hechas} para su meta y solo tiene ${a.prog} programada(s).`)});
+ const ps=sols.filter(s=>s.estado==='pendiente').length;if(ps)m.push(`Tienes ${ps} solicitud(es) de corrección por responder.`);
+ return m;
+}
+function dashboard(){
+ const r=rango(),cur=pubs.filter(p=>p.fecha>=r.ini&&p.fecha<=r.fin),prev=pubs.filter(p=>p.fecha>=r.pIni&&p.fecha<=r.pCorte);
+ const a=salidas(cur).length,b=salidas(prev).length,pc=puntaje(cur),pp=puntaje(prev),sinE=pubs.filter(p=>est(p)==='falta'),ps=sols.filter(s=>s.estado==='pendiente').length;
+ const ids=new Set(equipoVisual().map(u=>u.id));cur.forEach(p=>{if(p.responsable)ids.add(p.responsable)});
+ const filas=users.filter(u=>ids.has(u.id)).map(u=>{const l=cur.filter(p=>p.responsable===u.id),c=puntaje(l);return{u,l,c,sal:salidas(l).length,ant:salidas(prev).filter(p=>p.responsable===u.id).length,corr:sols.filter(s=>{const f=s.created_at.slice(0,10);return s.user_id===u.id&&f>=r.ini&&f<=r.fin}).length}}).sort((x,y)=>y.sal-x.sal);
+ const kpi=(t,v,d)=>`<div class="card"><div class="k">${t}</div><div class="v">${v}</div><div class="delta">${d}</div></div>`;
+ const m=mejoras(cur,prev,r);
+ return head('Dashboard',`Del ${fdia(r.ini)} al ${fdia(r.fin)} · se compara con ${fdia(r.pIni)} – ${fdia(r.pCorte)}`)+
+ `<div class="filtros">${[['semana','Esta semana'],['mes','Este mes'],['rango','Rango']].map(([k,t])=>`<button class="btn ${per===k?'on':''}" data-per="${k}" aria-pressed="${per===k}">${t}</button>`).join('')}${per==='rango'?`<label>Desde <input type="date" data-fecha="desde" value="${r.ini}"></label><label>Hasta <input type="date" data-fecha="hasta" value="${r.fin}"></label>`:''}</div>
+ <div class="kpis">${kpi('Publicadas',a,delta(a,b))}${kpi('Programadas por salir',cur.length-a,'dentro del período')}${kpi('Puntualidad',pc.pct===null?'—':pc.pct+'%',pp.pct===null?'sin dato anterior':'antes '+pp.pct+'%')}${kpi('Enlaces sin registrar',sinE.length,'hoy, de cualquier fecha')}${kpi('Solicitudes por responder',ps,ps?'<button class="btn s" data-sec="solicitudes">Ver</button>':'al día')}</div>
+ <div class="card"><h3>Puntos de mejora</h3>${m.length?`<ul class="mej">${m.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<div class="sub" style="margin:0">Sin observaciones en este período.</div>'}</div>
+ <h3>Rendimiento por usuario</h3><div class="scroll"><table id="rend"><thead><tr><th>Usuario</th><th>Registros</th><th>Publicadas</th><th>Vs. anterior</th><th>A tiempo</th><th>Tarde</th><th>Incumplido</th><th>Pendiente</th><th>Puntualidad</th><th>Correcciones</th></tr></thead><tbody>
+ ${filas.map(f=>`<tr><td>${esc(f.u.name)}</td><td>${f.l.length}</td><td>${f.sal}</td><td>${delta(f.sal,f.ant)}</td><td>${f.c.atiempo}</td><td>${f.c.tarde}</td><td>${f.c.incumplido}</td><td>${f.c.pendiente}</td><td><b>${f.c.pct===null?'—':f.c.pct+'%'}</b></td><td>${f.corr}</td></tr>`).join('')||'<tr><td colspan="10" class="empty">Sin usuarios del Área Visual.</td></tr>'}
+ <tr><td><b>Equipo</b></td><td><b>${cur.length}</b></td><td><b>${a}</b></td><td>${delta(a,b)}</td><td>${pc.atiempo}</td><td>${pc.tarde}</td><td>${pc.incumplido}</td><td>${pc.pendiente}</td><td><b>${pc.pct===null?'—':pc.pct+'%'}</b></td><td>${filas.reduce((n,f)=>n+f.corr,0)}</td></tr></tbody></table></div>
+ <p class="delta">Puntualidad según cuándo se registra el enlace: a tiempo, hasta 2 h; tarde, de 2 a 24 h; incumplido, más de 24 h.</p>
+ <h3>Publicadas en el período</h3><div class="cols">
+ ${barras('Por cuenta',cuentas.filter(c=>c.activa||cur.some(p=>p.cuenta_id===c.id)).map(c=>[c.id,c.nombre]),cur,prev,'cuenta_id')}
+ ${barras('Por red social',REDES.map(x=>[x,x]),cur,prev,'red')}
+ ${barras('Por tipo de publicación',TIPOS.map(x=>[x,x]),cur,prev,'tipo')}
+ ${barras('Por objetivo',OBJETIVOS.map(x=>[x,x]),cur,prev,'objetivo')}</div>
+ <h3>Cumplimiento de metas</h3>${tablaMetas(equipoVisual(),r.fin<hoy()?r.fin:hoy())}`;
+}
+
+// ---------- Funciones y metas por usuario ----------
+const PER={semana:'por semana',mes:'por mes'};
+const ESTM={cumplida:['pub','Cumplida'],camino:['prog','En camino'],nocumplida:['falta','No cumplida']};
+function tramo(periodo,ref){
+ if(periodo==='semana'){const d=new Date(ref+'T12:00:00Z'),ini=dia(ref,-((d.getUTCDay()+6)%7));return{ini,fin:dia(ini,6)}}
+ const [y,m]=ref.split('-').map(Number);return{ini:ref.slice(0,8)+'01',fin:iso(new Date(Date.UTC(y,m,0,12)))};
+}
+const versiones=uid=>metas.filter(x=>x.user_id===uid).sort((a,b)=>b.vigente_desde.localeCompare(a.vigente_desde));
+// Meta que rige en el tramo que contiene la fecha de referencia. "Falta enlace" no cuenta hasta registrarlo.
+function avance(uid,ref){
+ let meta,t;for(const v of versiones(uid)){const x=tramo(v.periodo,ref);if(v.vigente_desde<=x.fin){meta=v;t=x;break}}
+ if(!meta)return null;
+ const l=pubs.filter(p=>p.responsable===uid&&p.fecha>=t.ini&&p.fecha<=t.fin),ok=l.filter(p=>est(p)==='pub'),c=puntaje(l);
+ const tipos=TIPOS.filter(k=>meta.por_tipo&&meta.por_tipo[k]>0).map(k=>({k,n:ok.filter(p=>p.tipo===k).length,m:meta.por_tipo[k]}));
+ const punOk=meta.puntualidad==null||c.pct===null||c.pct>=meta.puntualidad;
+ const cumple=ok.length>=meta.cantidad&&tipos.every(x=>x.n>=x.m)&&punOk;
+ return{meta,...t,hechas:ok.length,prog:l.filter(p=>est(p)==='prog').length,falta:l.filter(p=>est(p)==='falta').length,tipos,pct:c.pct,estado:cumple?'cumplida':t.fin>=hoy()?'camino':'nocumplida'};
+}
+function tablaMetas(lista,ref){
+ if(!lista.length)return'<div class="card empty">Sin usuarios del Área Visual.</div>';
+ return`<div class="scroll"><table id="tmetas"><thead><tr><th>Usuario</th><th>Período</th><th>Publicaciones</th><th>Por tipo</th><th>Puntualidad</th><th>Programadas</th><th>Sin enlace</th><th>Resultado</th></tr></thead><tbody>${lista.map(u=>{const a=avance(u.id,ref);
+  if(!a)return`<tr><td>${esc(u.name)}</td><td colspan="7" class="delta">Sin meta definida</td></tr>`;
+  return`<tr><td>${esc(u.name)}</td><td>${fdia(a.ini).slice(0,5)} – ${fdia(a.fin).slice(0,5)}</td><td><b>${a.hechas} de ${a.meta.cantidad}</b></td><td>${a.tipos.map(x=>`${esc(x.k)}: ${x.n}/${x.m}`).join('<br>')||'—'}</td><td>${a.pct===null?'sin dato':a.pct+'%'}${a.meta.puntualidad!=null?' (mín. '+a.meta.puntualidad+'%)':''}</td><td>${a.prog}</td><td>${a.falta}</td><td><span class="st ${ESTM[a.estado][0]}">${ESTM[a.estado][1]}</span></td></tr>`}).join('')}</tbody></table></div>`;
+}
+function fichaMeta(u,editable){
+ const v=versiones(u.id),vig=v.find(x=>x.vigente_desde<=hoy())||v[v.length-1];
+ const resumen=x=>`${x.cantidad} publicaciones ${PER[x.periodo]}${TIPOS.filter(k=>x.por_tipo&&x.por_tipo[k]>0).map(k=>` · ${k}: ${x.por_tipo[k]}`).join('')}${x.puntualidad!=null?' · puntualidad mínima '+x.puntualidad+'%':''}`;
+ return`<div class="card"><div class="row sp"><b>${esc(u.name)}</b>${editable?`<button class="btn p s" data-meta="${u.id}">${v.length?'Cambiar':'Definir'} funciones y metas</button>`:''}</div>
+ ${vig?`<p style="white-space:pre-line"><b>Funciones:</b> ${esc(vig.funciones||'—')}</p><div><b>Meta:</b> ${esc(resumen(vig))}</div><div class="delta">Vigente desde ${fdia(vig.vigente_desde)}</div>`:'<div class="sub" style="margin:8px 0 0">Aún no tiene funciones ni metas definidas.</div>'}
+ ${v.length>1?`<details style="margin-top:8px"><summary>Historial (${v.length})</summary>${v.map(x=>`<div class="delta">Desde ${fdia(x.vigente_desde)}: ${esc(resumen(x))}${x.funciones?' · '+esc(x.funciones):''}</div>`).join('')}</details>`:''}</div>`;
+}
+function vistaMetas(){
+ const adm=isAdmin(),lista=adm?equipoVisual():[me];
+ return head(adm?'Metas por usuario':'Mis metas',adm?'Funciones y metas de cada persona, con su historial':'Tus funciones, tu meta y tu avance')+
+ (lista.map(u=>fichaMeta(u,adm)).join('')||'<div class="card empty">No hay usuarios en el área Visual. Asígnales el área en TaskFlow.</div>')+
+ `<h3>Avance actual</h3>${tablaMetas(lista,hoy())}<p class="delta">Cuentan solo las publicaciones con Enlace de Publicación registrado.</p>`;
+}
+function formMeta(u){
+ const x=versiones(u.id)[0]||{},n=(name,val,extra='')=>`<input name="${name}" type="number" min="0" step="1" value="${val??''}" ${extra}>`;
+ ventana('Funciones y metas',esc(u.name)+'. Con otra fecha "vigente desde" se conserva la anterior en el historial.',
+ campo('Funciones',`<textarea name="funciones" rows="3">${esc(x.funciones||'')}</textarea>`)+
+ `<div class="grid">${campo('Publicaciones (cantidad)',n('cantidad',x.cantidad,'required'),1)}${campo('Cada',`<select name="periodo" required><option value="semana" ${x.periodo!=='mes'?'selected':''}>Semana</option><option value="mes" ${x.periodo==='mes'?'selected':''}>Mes</option></select>`,1)}${campo('Puntualidad mínima (%)',n('puntualidad',x.puntualidad,'max="100"'))}${campo('Vigente desde',`<input name="vigente_desde" type="date" value="${hoy()}" required>`,1)}</div>
+ <b style="font-size:13px">Metas por tipo (opcional)</b><div class="grid">${TIPOS.map((t,i)=>campo(t,n('tipo_'+i,x.por_tipo&&x.por_tipo[t]))).join('')}</div>`,'Guardar',{modo:'meta',id:u.id});
+}
+async function guardarMeta(uid,d){
+ const entero=v=>/^\d+$/.test(v)?Number(v):NaN,por_tipo={};
+ for(let i=0;i<TIPOS.length;i++){const v=d['tipo_'+i];if(!v)continue;if(isNaN(entero(v)))return{error:{message:'Las metas por tipo deben ser números enteros'}};if(Number(v)>0)por_tipo[TIPOS[i]]=Number(v)}
+ if(isNaN(entero(d.cantidad)))return{error:{message:'La cantidad debe ser un número entero'}};
+ if(d.puntualidad&&!(entero(d.puntualidad)<=100))return{error:{message:'La puntualidad va de 0 a 100'}};
+ return sb.from('vis_metas').upsert({user_id:uid,vigente_desde:d.vigente_desde,funciones:d.funciones||null,periodo:d.periodo,cantidad:Number(d.cantidad),por_tipo,puntualidad:d.puntualidad?Number(d.puntualidad):null,updated_by:me.id,updated_at:new Date().toISOString()},{onConflict:'user_id,vigente_desde'});
+}
+
+const VIEW={
+ resumen(){
+  const d=lunes(),ini=iso(d);d.setUTCDate(d.getUTCDate()+6);const fin=iso(d);
+  const w=pubs.filter(p=>p.fecha>=ini&&p.fecha<=fin),n=k=>w.filter(p=>est(p)===k).length,h=pubs.filter(p=>p.fecha===hoy());
+  return head('Resumen',`Semana del ${fdia(ini)} al ${fdia(fin)}`)+`<div class="kpis">${[['Publicadas',n('pub')],['Programadas',n('prog')],['Falta enlace',n('falta')],['Total de la semana',w.length]].map(x=>`<div class="card"><div class="k">${x[0]}</div><div class="v">${x[1]}</div></div>`).join('')}</div><h3>Publicaciones de hoy</h3>${tabla(h)}`;
+ },
+ calendario(){
+  if(!mes)mes=hoy().slice(0,7);
+  const [y,m]=mes.split('-').map(Number),d=new Date(Date.UTC(y,m-1,1,12));d.setUTCDate(1-((d.getUTCDay()+6)%7));
+  let cells='';
+  for(let i=0;i<42;i++){const f=iso(d);cells+=`<div class="day ${f.slice(0,7)!==mes?'off':''} ${f===hoy()?'today':''}"><span>${d.getUTCDate()}</span>${pubs.filter(p=>p.fecha===f).map(p=>`<button class="st ${est(p)}" data-pub="${p.id}" title="${esc(cname(p.cuenta_id)+' · '+p.tema+' · '+EST[est(p)])}">${fhora(p.hora)} ${esc(p.tipo)} · ${esc(p.red)}</button>`).join('')}</div>`;d.setUTCDate(d.getUTCDate()+1)}
+  return head('Calendario',MESES[m-1][0].toUpperCase()+MESES[m-1].slice(1)+' '+y,`<div class="row"><button class="btn" data-mes="-1" aria-label="Mes anterior">‹</button><button class="btn" data-mes="0">Hoy</button><button class="btn" data-mes="1" aria-label="Mes siguiente">›</button></div>`)+`<div style="overflow-x:auto"><div class="cal">${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(x=>`<b>${x}</b>`).join('')}${cells}</div></div>`;
+ },
+ publicaciones(){
+  const l=pubs.filter(p=>tabPub==='todas'||(tabPub==='mias'?p.responsable===me.id:est(p)===tabPub)).slice().reverse();
+  return head('Publicaciones','Registro de todo el Área Visual')+tabs([['todas','Todas'],['mias','Mis registros'],['prog','Programadas'],['pub','Publicadas'],['falta','Falta enlace']],tabPub,'tabpub')+tabla(l);
+ },
+ solicitudes(){
+  const l=sols.filter(s=>(isAdmin()||s.user_id===me.id)&&(tabSol==='pendientes'?s.estado==='pendiente'||(s.estado==='aprobada'&&!s.usada_at):s.estado==='rechazada'||!!s.usada_at)).slice().reverse();
+  return head('Solicitudes de corrección',isAdmin()?'Aprueba o rechaza los pedidos del equipo':'Tus pedidos de corrección')+tabs([['pendientes','Abiertas'],['cerradas','Cerradas']],tabSol,'tabsol')+(l.map(s=>{const p=pubs.find(x=>x.id===s.publicacion_id)||{tema:'—'};
+   const e=s.estado==='pendiente'?'Esperando respuesta':s.estado==='rechazada'?'Rechazada':s.usada_at?'Corregida':'Aprobada · sin usar';
+   return`<div class="card"><div class="row sp"><b>${esc(p.tema)}</b><span class="st ${s.estado==='pendiente'?'falta':s.estado==='aprobada'?'pub':'prog'}">${e}</span></div><div class="sub">${esc(uname(s.user_id))} · ${new Date(s.created_at).toLocaleString('es-PE',{timeZone:'America/Lima',dateStyle:'short',timeStyle:'short'})}</div><div><b>Motivo:</b> ${esc(s.motivo)}</div>${s.nota?`<div><b>Respuesta:</b> ${esc(s.nota)}</div>`:''}
+   <div class="row" style="margin-top:10px"><button class="btn" data-pub="${s.publicacion_id}">Ver publicación</button>${s.user_id===me.id&&s.estado==='aprobada'&&!s.usada_at?`<button class="btn p" data-editar="${s.publicacion_id}">Corregir</button>`:''}${isAdmin()&&s.estado==='pendiente'?`<button class="btn p" data-aprobar="${s.id}">Aprobar</button><input type="text" id="nota-${s.id}" placeholder="Motivo del rechazo" aria-label="Motivo del rechazo"><button class="btn" data-rechazar="${s.id}">Rechazar</button>`:''}</div></div>`}).join('')||'<div class="card empty">No hay solicitudes aquí.</div>');
+ },
+ cuentas(){
+  const redes=(c)=>REDES.map(r=>`<label><input type="checkbox" value="${r}" ${c&&c.redes.includes(r)?'checked':''}> ${r}</label>`).join('');
+  return head('Cuentas','Cuentas de redes que se administran. Aquí no se guardan contraseñas.')+
+  `<div class="card" data-cuenta="nueva"><b>Agregar cuenta</b><div class="row" style="margin-top:8px"><input type="text" placeholder="Nombre de la cuenta" aria-label="Nombre de la cuenta">${redes()}<button class="btn p" data-guardar="nueva">Agregar</button></div></div>`+
+  (cuentas.map(c=>`<div class="card" data-cuenta="${c.id}"><div class="row"><input type="text" value="${esc(c.nombre)}" aria-label="Nombre de la cuenta">${redes(c)}<button class="btn" data-guardar="${c.id}">Guardar</button><button class="btn" data-activar="${c.id}">${c.activa?'Desactivar':'Activar'}</button>${c.activa?'':'<span class="st falta">Inactiva</span>'}</div></div>`).join('')||'<div class="card empty">Aún no hay cuentas. Agrega la primera para poder registrar publicaciones.</div>');
+ },
+ metas(){return vistaMetas()},
+ dashboard(){return dashboard()},
+ equipo(){
+  const norm=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase();
+  const va=areas.filter(a=>['visual','area visual'].includes(norm(a.name))).map(a=>a.id);
+  const l=users.filter(u=>u.active!==false&&(u.role==='admin'||va.includes(u.area_id)));
+  return head('Equipo','Quién puede entrar. Se administra en TaskFlow asignando el área Visual.')+`<div class="scroll"><table><thead><tr><th>Nombre</th><th>Acceso</th><th>Cargo</th><th>Registros</th></tr></thead><tbody>${l.map(u=>`<tr><td>${esc(u.name)}</td><td>${u.role==='admin'?'Administrador':'Área Visual'}</td><td>${esc(u.cargo||'—')}</td><td>${pubs.filter(p=>p.responsable===u.id).length}</td></tr>`).join('')}</tbody></table></div>`;
+ }
+};
+
+// Icono "volver": toma el color del texto, así se adapta al tema claro y oscuro
+const VOLVER=`<a class="back" href="../" aria-label="Volver a TaskFlow" title="Volver a TaskFlow"><svg viewBox="122 79 449 448" fill="none" stroke="currentColor" stroke-width="32" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="138" y="95" width="417" height="416" rx="64"/><path d="M322 175 186 303 322 427V342C405 334 448 363 499 441V375C499 309 446 256 380 256L322 255Z"/></svg></a>`;
+function aviso(){const l=sinEnlace();return l.length?`<div class="alert" role="alert"><b>${l.length===1?'Tienes 1 publicación':'Tienes '+l.length+' publicaciones'} sin Enlace de Publicación. Es obligatorio registrarlo.</b>${l.slice(0,5).map(p=>`<div class="row sp" style="margin-top:8px"><span>${fdia(p.fecha)} ${fhora(p.hora)} · ${esc(p.tema)}</span><button class="btn s p" data-enlace="${p.id}">Poner enlace</button></div>`).join('')}</div>`:''}
+function render(){
+ if(SOLO_ADMIN.includes(sec)&&!isAdmin())sec='resumen';
+ $('#app').innerHTML=`<header class="top"><img src="../logo-mark.png" alt="Krea"><div class="tit">${VOLVER}<div class="brand">Grupo Krea Capital<span>Área Visual · Publicaciones</span></div></div><button class="btn p" data-nueva="1">+ Nueva publicación</button><span>${esc(me.name)}</span></header>
+ <div class="shell">${side()}<main>${aviso()}${VIEW[sec]()}</main></div>`;
+ const nav=$('.side'),on=$('.nav.on');if(nav&&on&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=on.offsetLeft-nav.offsetLeft-40;
+}
+function verPub(id){if(!pubs.some(p=>p.id===id))return;sec='publicaciones';tabPub='todas';focus=id;render();const r=document.getElementById('p-'+id);if(r)r.scrollIntoView({block:'center'})}
+async function run(q){const r=await q;if(r.error){alert(r.error.message);return false}await refresh();return true}
+
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.sec){sec=d.sec;focus=null;render();refresh()}
+ else if(d.meta)formMeta(users.find(u=>u.id===d.meta));
+ else if(d.per){per=d.per;render()}
+ else if(d.tabpub){tabPub=d.tabpub;render()}
+ else if(d.tabsol){tabSol=d.tabsol;render()}
+ else if(d.mes!==undefined){if(d.mes==='0')mes=hoy().slice(0,7);else{const [y,m]=mes.split('-').map(Number);mes=iso(new Date(Date.UTC(y,m-1+Number(d.mes),1,12))).slice(0,7)}render()}
+ else if(d.pub)verPub(d.pub);
+ else if(d.nueva)formPub();
+ else if(d.cerrar)cerrar();
+ else if(d.editar)formPub(pubs.find(p=>p.id===d.editar));
+ else if(d.enlace)formEnlace(pubs.find(p=>p.id===d.enlace));
+ else if(d.pedir)formPedir(pubs.find(p=>p.id===d.pedir));
+ else if(d.borrar){const p=pubs.find(x=>x.id===d.borrar);if(confirm('¿Eliminar «'+p.tema+'»? No se puede deshacer.'))await run(sb.rpc('vis_eliminar',{p_id:p.id}))}
+ else if(d.aprobar){if(confirm('¿Aprobar? El usuario podrá corregir esta publicación una vez.'))await run(sb.rpc('vis_resolver',{p_sol:d.aprobar,p_aprobar:true}))}
+ else if(d.rechazar){const n=$('#nota-'+d.rechazar).value.trim();if(!n){alert('Escribe el motivo del rechazo.');return}if(confirm('¿Rechazar esta solicitud?'))await run(sb.rpc('vis_resolver',{p_sol:d.rechazar,p_aprobar:false,p_nota:n}))}
+ else if(d.guardar){const box=b.closest('[data-cuenta]'),nombre=box.querySelector('input[type=text]').value.trim(),redes=[...box.querySelectorAll('input[type=checkbox]:checked')].map(x=>x.value);
+  if(!nombre){alert('Escribe el nombre de la cuenta.');return}if(!redes.length){alert('Marca al menos una red social.');return}
+  await run(d.guardar==='nueva'?sb.from('vis_cuentas').insert({nombre,redes}):sb.from('vis_cuentas').update({nombre,redes}).eq('id',d.guardar))}
+ else if(d.activar){const c=cuentas.find(x=>x.id===d.activar);if(confirm((c.activa?'¿Desactivar ':'¿Activar ')+c.nombre+'?'))await run(sb.from('vis_cuentas').update({activa:!c.activa}).eq('id',c.id))}
+});
+
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='frm')enviar(e.target)});
+document.addEventListener('change',e=>{const k=e.target.dataset.fecha;if(k){if(k==='desde')dDesde=e.target.value;else dHasta=e.target.value;render();return}
+ const f=e.target.form;if(!f||f.id!=='frm')return;
+ if(e.target.name==='cuenta_id')f.red.innerHTML=opts(redesDe(f.cuenta_id.value),'',f.cuenta_id.value?'Elige…':'Elige primero la cuenta');
+ if(e.target.name==='estado')ajustarEnlace()});
+
+const stop=(t,m)=>{$('#app').innerHTML=`<div class="note card"><h1>${t}</h1><p class="sub">${m}</p><a class="btn p" href="../">Ir a TaskFlow</a></div>`};
+(async()=>{
+ try{
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session)return stop('Inicia sesión','Entra primero desde TaskFlow y abre el Área Visual desde el menú.');
+  const ok=await sb.rpc('vis_can_access');
+  if(ok.error)return stop('No disponible','No se pudo comprobar el acceso. Revisa tu conexión o avisa al administrador.');
+  if(!ok.data)return stop('Sin acceso','Este apartado es solo para el Área Visual y los administradores.');
+  const r=await sb.from('profiles').select('*').eq('id',session.user.id).single();if(r.error)throw r.error;me=r.data;
+  await load();render();
+  const q=new URLSearchParams(location.search).get('p'),p=pubs.find(x=>x.id===q);
+  if(p){verPub(p.id);
+   if(isAdmin()&&abierta(p)&&abierta(p).estado==='pendiente'){sec='solicitudes';render()}
+   else if(permiso(p))formPub(p);
+   else if(mio(p)&&est(p)==='falta'){avisados.add(p.id);formEnlace(p)}}
+  exigirEnlace();
+  setInterval(()=>{if(!document.hidden&&!abierto()&&sec!=='cuentas'&&sec!=='solicitudes')refresh()},60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!abierto()&&sec!=='cuentas'&&sec!=='solicitudes')refresh()});
+ }catch(e){console.error(e);stop('No se pudo cargar','Revisa tu conexión y vuelve a intentarlo.')}
+})();
+</script>
+</body></html>
