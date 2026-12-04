@@ -369,7 +369,7 @@ const VOLVER=`<a class="back" href="../" aria-label="Volver a TaskFlow" title="V
 function aviso(){const l=sinEnlace();return l.length?`<div class="alert" role="alert"><b>${l.length===1?'Tienes 1 publicación':'Tienes '+l.length+' publicaciones'} sin Enlace de Publicación. Es obligatorio registrarlo.</b>${l.slice(0,5).map(p=>`<div class="row sp" style="margin-top:8px"><span>${fdia(p.fecha)} ${fhora(p.hora)} · ${esc(p.tema)}</span><button class="btn s p" data-enlace="${p.id}">Poner enlace</button></div>`).join('')}</div>`:''}
 function render(){
  if(SOLO_ADMIN.includes(sec)&&!isAdmin())sec='resumen';
- $('#app').innerHTML=`<header class="top"><img src="../logo-mark.png" alt="Krea"><div class="tit">${VOLVER}<div class="brand">Grupo Krea Capital<span>Área Visual · Publicaciones</span></div></div><button class="btn p" data-nueva="1">+ Nueva publicación</button><span>${esc(me.name)}</span></header>
+ $('#app').innerHTML=`<header class="top">${VOLVER}<img src="../logo-mark.png" alt="Krea"><div class="tit"><div class="brand">Grupo Krea Capital<span>Área Visual · Publicaciones</span></div></div><button class="btn p" data-nueva="1">+ Nueva publicación</button><span>${esc(me.name)}</span></header>
  <div class="shell">${side()}<main>${aviso()}${VIEW[sec]()}</main></div>`;
  const nav=$('.side'),on=$('.nav.on');if(nav&&on&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=on.offsetLeft-nav.offsetLeft-40;
 }
