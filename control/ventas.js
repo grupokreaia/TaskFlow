@@ -21,7 +21,7 @@ st.textContent=`
 document.head.appendChild(st);
 
 /* ---------- estado ---------- */
-const V=S.v={tab:'boletas',cli:[],proy:[],lot:[],emp:null,bol:[],abo:[],draft:null,ready:false,err:'',fq:'',fact:'activos',page:1,pend:lsGet('vb_imp_pend',[]),pid:'',fest:''};
+const V=S.v={tab:'boletas',cli:[],proy:[],lot:[],emp:null,bol:[],abo:[],draft:null,bf:{},bpage:1,ready:false,err:'',fq:'',fact:'activos',page:1,pend:lsGet('vb_imp_pend',[]),pid:'',fest:''};
 const VTABS=[['boletas','Boletas'],['clientes','Clientes'],['proyectos','Proyectos y lotes']];
 const LOCALES=['HUARAL','SEDE PRINCIPAL','TARAPOTO','YUNGAY'];
 const ESTADOS=['Disponible','Separado','Vendido'];
@@ -332,10 +332,29 @@ const addDays=(iso,n)=>{const [y,m,d]=iso.split('-').map(Number);const t=new Dat
 function vBoletas(){
   const emp=V.emp?'':`<div class="note warn">${isAdmin()?'Antes de emitir, completa los <b>Datos de la empresa</b> (RUC, dirección, serie).':'El administrador debe completar los datos de la empresa antes de emitir boletas.'}</div>`;
   if(!V.bol.length)return emp+`<div class="empty"><b>Aún no hay boletas emitidas</b><span>Registra el abono del cliente y la boleta se arma sola con los datos del proyecto y del lote.</span><button class="btn primary" data-act="v-emit">Nueva boleta</button></div>`;
-  const rows=V.bol.slice(0,200).map(b=>`<tr><td class="mono">${esc(bolNum(b))}</td><td class="n">${fdate(b.fecha_emision)}</td><td class="wrap"><b>${esc(b.cli_nombre)}</b><span class="small mono">${esc(b.cli_num_doc)}</span></td>
-   <td class="wrap">${esc(projName(b.proyecto_id))}<span class="small">${esc(b.lote_texto.replace('VENTA DE ',''))}</span></td><td class="n">${money2(b.total)}</td><td>${solPill(b)}</td>
-   <td class="act"><button class="btn sm" data-act="v-ver-bol" data-id="${b.id}">Ver</button><button class="btn sm" data-act="v-pdf" data-id="${b.id}">PDF A4</button></td></tr>`).join('');
-  return emp+`<div class="scroll"><table><thead><tr><th>Serie-número</th><th class="n">Fecha</th><th>Cliente</th><th>Proyecto y lote</th><th class="n">Total</th><th>Estado SUNAT</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const F=V.bf,list=bolFilter(),pages=Math.max(1,Math.ceil(list.length/PAGE));if(V.bpage>pages)V.bpage=pages;
+  const emis=[...new Set(V.bol.map(b=>b.emitido_nombre))].sort(cmpTxt);
+  const pr=[...new Set(V.bol.map(b=>b.proyecto_id))].map(id=>[id,projName(id)]).sort((a,b)=>cmpTxt(a[1],b[1]));
+  const fi=(k,ph,w,t)=>`<input class="cell-in" style="width:${w}px;text-align:left" type="${t||'text'}" data-act-in="vbf" data-k="${k}" data-fk="vbf-${k}" placeholder="${ph}" aria-label="${ph}" value="${esc(F[k]||'')}">`;
+  const bar=`<div class="card" style="padding:12px"><div class="toolbar"><div class="grp">${fi('num','N.° de boleta',130)}${fi('cli','Cliente (DNI o nombre)',190)}
+   <select class="cell-in" style="width:auto;text-align:left" data-act-in="vbf" data-k="emi" aria-label="Emitido por"><option value="">Emitido por: todos</option>${emis.map(x=>`<option ${F.emi===x?'selected':''}>${esc(x)}</option>`).join('')}</select>
+   <select class="cell-in" style="width:auto;text-align:left" data-act-in="vbf" data-k="pid" aria-label="Proyecto"><option value="">Todos los proyectos</option>${pr.map(([id,n])=>`<option value="${id}" ${F.pid===id?'selected':''}>${esc(n)}</option>`).join('')}</select>
+   ${fi('lote','Lote',70)}
+   <select class="cell-in" style="width:auto;text-align:left" data-act-in="vbf" data-k="est" aria-label="Estado SUNAT"><option value="">Todos los estados</option>${['Pendiente','Aceptada','Observada','Rechazada','Anulada'].map(x=>`<option value="${x}" ${F.est===x?'selected':''}>${x==='Observada'?'Aceptada con observación':x}</option>`).join('')}</select></div></div>
+   <div class="toolbar" style="margin-top:8px"><div class="grp"><span class="hint">Fecha</span>${fi('fd','Desde',140,'date')}${fi('fh','Hasta',140,'date')}<span class="hint">N.°</span>${fi('nd','Desde',80,'number')}${fi('nh','Hasta',80,'number')}<span class="hint">Total S/</span>${fi('tot','Total',90,'number')}</div>
+   <div class="grp">${Object.values(F).some(Boolean)?'<button class="btn sm" data-act="v-bf-clear">Limpiar filtros</button>':''}<span class="hint">${list.length} boleta${list.length===1?'':'s'}</span></div></div></div>`;
+  const rows=list.slice((V.bpage-1)*PAGE,V.bpage*PAGE).map(b=>`<tr><td>Boleta</td><td class="mono" style="white-space:nowrap">${esc(bolNum(b))}</td><td class="wrap"><b>${esc(b.cli_nombre)}</b><span class="small mono">${esc(b.cli_num_doc)}</span></td><td class="wrap">${esc(b.emitido_nombre)}</td><td class="n">${fdate(b.fecha_emision)}</td>
+   <td class="wrap">${esc(projName(b.proyecto_id))}<span class="small">${esc(b.lote_texto.replace('VENTA DE ',''))}</span></td><td>${solPill(b)}</td><td class="n">${money2(b.total)}</td>
+   <td class="act"><button class="btn sm" data-act="v-ver-bol" data-id="${b.id}">Acciones</button></td></tr>`).join('');
+  const pager=pages>1?`<div class="vb-pager"><button class="btn sm" data-act="v-bpage" data-id="${V.bpage-1}" ${V.bpage<=1?'disabled':''}>Anterior</button><span class="hint">Página ${V.bpage} de ${pages}</span><button class="btn sm" data-act="v-bpage" data-id="${V.bpage+1}" ${V.bpage>=pages?'disabled':''}>Siguiente</button></div>`:'';
+  return emp+bar+(rows?`<div class="scroll"><table><thead><tr><th data-p="0">Documento</th><th>Serie-número</th><th>Cliente</th><th data-p="1">Emitido por</th><th class="n">Fecha</th><th data-p="2">Proyecto y lote</th><th data-p="3">Estado SUNAT</th><th class="n">Total</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty"><b>Sin resultados</b><span>Cambia o limpia los filtros.</span></div>')+pager;
+}
+function bolFilter(){
+  const F=V.bf,q=s_=>String(s_||'').toLowerCase(),n=F.num?F.num.toUpperCase().replace(/\s/g,''):'';
+  return V.bol.filter(b=>{const est=b.anulada?'Anulada':b.estado_sunat;
+    return (!n||bolNum(b).includes(n)||String(b.correlativo)===n.replace(/^\D+-?0*/,''))&&(!F.cli||b.cli_num_doc.includes(F.cli)||q(b.cli_nombre).includes(q(F.cli)))&&(!F.emi||b.emitido_nombre===F.emi)&&(!F.pid||b.proyecto_id===F.pid)
+     &&(!F.lote||q(b.lote_texto).includes(q(F.lote)))&&(!F.est||est===F.est)&&(!F.fd||b.fecha_emision>=F.fd)&&(!F.fh||b.fecha_emision<=F.fh)
+     &&(!F.nd||b.correlativo>=Number(F.nd))&&(!F.nh||b.correlativo<=Number(F.nh))&&(!F.tot||Math.abs(Number(b.total)-Number(F.tot))<0.005)}).sort((a,b)=>cmpTxt(b.fecha_emision,a.fecha_emision)||b.correlativo-a.correlativo);
 }
 /* datos de la empresa (solo administrador) */
 function openEmp(){
@@ -457,8 +476,53 @@ async function doEmit(btn){
 }
 function verBol(id){
   const b=V.bol.find(x=>x.id===id);if(!b)return;
-  openModal('Boleta '+bolNum(b),bolHtml(b)+`<dl class="dl full"><dt>Estado SUNAT</dt><dd>${solPill(b)}${b.sunat_mensaje?' <span class="small">'+esc(b.sunat_mensaje)+'</span>':''}</dd><dt>Emitida</dt><dd>${esc(b.emitido_nombre)} · ${esc(new Date(b.created_at).toLocaleString('es-PE'))}</dd></dl>`,
-   `<button type="button" class="btn" data-act="close">Cerrar</button><button type="button" class="btn primary" data-act="v-pdf" data-id="${b.id}">PDF A4</button>`);
+  openModal('Boleta '+bolNum(b),bolHtml(b)+`<dl class="dl full"><dt>Estado SUNAT</dt><dd>${solPill(b)}${b.sunat_mensaje?' <span class="small">'+esc(b.sunat_mensaje)+'</span>':''}</dd><dt>Emitida</dt><dd>${esc(b.emitido_nombre)} · ${esc(new Date(b.created_at).toLocaleString('es-PE'))}</dd>${b.anulada?`<dt>Anulada</dt><dd>${esc(b.anulada_motivo||'')}${b.anulada_fecha?' · '+esc(new Date(b.anulada_fecha).toLocaleString('es-PE')):''}</dd>`:''}</dl>`,
+   `<button type="button" class="btn" data-act="close">Cerrar</button>`,bolActs(b));
+}
+/* acciones de una boleta (las que se usaban en Defontana) */
+function bolActs(b){
+  const est=b.anulada?'Anulada':b.estado_sunat,i=b.id;
+  return `<div class="actions"><button type="button" class="btn" data-act="v-pdf" data-id="${i}">PDF A4</button><button type="button" class="btn" data-act="v-ticket" data-id="${i}">Ticket 80 mm</button>
+   <button type="button" class="btn" data-act="v-mail" data-id="${i}">Enviar email</button>${b.xml_path?`<button type="button" class="btn" data-act="v-xml" data-id="${i}">Descargar XML y CDR</button>`:''}
+   ${(est==='Pendiente'||est==='Rechazada')?`<button type="button" class="btn" data-act="v-retry" data-id="${i}">Reintentar envío</button>`:''}
+   ${!b.anulada&&isAdmin()?`<button type="button" class="btn danger" data-act="v-anular" data-id="${i}">Anular</button>`:''}</div>`;
+}
+async function retry(id,btn){
+  btn.disabled=true;btn.textContent='Enviando…';
+  const r=await sb.functions.invoke('vb-sunat',{body:{accion:'enviar',boleta_id:id}});
+  btn.disabled=false;btn.textContent='Reintentar envío';
+  if(r.error){toast('El envío a SUNAT todavía no está instalado o no respondió. La boleta sigue Pendiente.');return}
+  await loadAll();closeModal();toast('Envío registrado. Revisa el estado SUNAT.');
+}
+async function getXml(id){
+  const b=V.bol.find(x=>x.id===id);if(!b)return;
+  for(const pth of [b.xml_path,b.cdr_path].filter(Boolean)){const r=await sb.storage.from('vb-docs').createSignedUrl(pth,120,{download:true});
+    if(r.error){toast('No se pudo descargar el archivo.');return}const a=document.createElement('a');a.href=r.data.signedUrl;a.download='';document.body.appendChild(a);a.click();a.remove()}
+}
+/* email: descarga el PDF y abre el correo con el mensaje listo para adjuntarlo */
+async function mailBol(id,btn){
+  const b=V.bol.find(x=>x.id===id);if(!b)return;const c=cliBy(b.cliente_id);
+  if(!c||!c.email){toast('El cliente no tiene email registrado.');return}
+  await pdfBoleta(id,btn);
+  const sub=`Boleta electrónica ${bolNum(b)} - ${V.emp.razon_social}`;
+  const body=`Estimado(a) ${b.cli_nombre}:\n\nLe enviamos su boleta electrónica ${bolNum(b)} del ${fdate(b.fecha_emision)} por ${money2(b.total)}, correspondiente a ${b.lote_texto} del proyecto ${projName(b.proyecto_id)}.\n\nAtentamente,\n${V.emp.razon_social}\n${V.emp.telefono}`;
+  location.href='mailto:'+encodeURIComponent(c.email)+'?subject='+encodeURIComponent(sub)+'&body='+encodeURIComponent(body);
+  toast('Se descargó el PDF: adjúntalo al correo que se abrió.');
+}
+function openAnular(id){
+  const b=V.bol.find(x=>x.id===id);if(!b||!isAdmin())return;
+  openModal('Anular boleta '+bolNum(b),`<p class="note warn full" style="grid-column:1/-1;margin:0">La boleta queda anulada y se comunica la baja a SUNAT. No se puede deshacer. El monto deja de contar en el saldo del lote.</p>`+
+   fld('va-mot',req('Motivo de la anulación'),`<textarea id="va-mot" maxlength="200"></textarea>`,'Por ejemplo: monto equivocado, cliente equivocado. Sale en la comunicación de baja.',true),
+   `<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn danger">Anular boleta</button>`);
+  const f=$('#mf');f.dataset.kind='va';f.dataset.id=id;
+}
+async function saveAnular(){
+  clearErrs();const f=$('#mf'),id=f.dataset.id,m=T(gv('va-mot'));
+  if(m.length<5){setErr('va-mot','Escribe el motivo (al menos 5 caracteres).');return}
+  const btn=f.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='Anulando…';
+  const r=await sb.rpc('vb_anular',{p_boleta:id,p_motivo:m});
+  if(r.error){btn.disabled=false;btn.textContent='Anular boleta';toast(r.error.code==='42501'?'Solo el administrador puede anular.':(r.error.message||'No se pudo anular.'));return}
+  await loadAll();closeModal();toast('Boleta anulada');
 }
 
 /* ---------- importe en letras (como en la boleta de Defontana) ---------- */
@@ -526,16 +590,43 @@ async function pdfBoleta(id,btn){
   [['Recargo/Dscto.','S/ 0.00'],['Afecto','S/ 0.00'],[b.afectacion,'S/ '+m2(b.total)]].forEach(([l,v],i)=>{T_(l,133,218+i*3.2,{b:1,s:7.5});T_(v,195,218+i*3.2,{s:7.5,a:'right'})});
   T_('Total',133,234,{b:1,s:8});T_('S/ '+m2(b.total),195,234,{s:8,a:'right'});
   // QR (datos que pide SUNAT en la representación impresa)
-  const qd=[e.ruc,'03',b.serie,String(b.correlativo).padStart(8,'0'),'0.00',Number(b.total).toFixed(2),b.fecha_emision,b.cli_tipo_doc==='RUC'?'6':'1',b.cli_num_doc,''].join('|');
-  const q=window.qrcode(0,'M');q.addData(qd);q.make();const n=q.getModuleCount(),sz=28/n;doc.setFillColor(0,0,0);
-  for(let r_=0;r_<n;r_++)for(let c_=0;c_<n;c_++)if(q.isDark(r_,c_))doc.rect(L+2+c_*sz,250+r_*sz,sz,sz,'F');
+  qrDraw(doc,b,L+2,250,28);
   T_('Timbre Electrónico',L+16,281,{b:1,s:6,a:'center'});
   T_('Representación impresa de la Boleta de Venta Electrónica',L,285,{s:5.5});
   // firma de cancelado
   doc.roundedRect(130,258,68,25,1.5,1.5);
   T_('Nombre: ______________________',133,263,{b:1,s:7.5});T_('R.U.C: _________   Fecha: ________',133,267.5,{b:1,s:7.5});T_('Recinto:_______    Firma: ________',133,272,{b:1,s:7.5});T_('Cancelado ____ de _________________ de __________',133,279,{b:1,s:5.8});
   T_('Página 1 de 1',R,290,{b:1,s:7,a:'right'});
+  if(b.anulada){doc.setTextColor(200,30,30);doc.setFontSize(60);doc.setFont('helvetica','bold');doc.text('ANULADA',105,160,{align:'center',angle:30})}
   doc.save(bolNum(b)+'.pdf');
+  if(btn)btn.disabled=false;
+}
+/* QR con los datos que pide SUNAT (RUC|tipo|serie|número|IGV|total|fecha|tipo doc|n.° doc|hash) */
+function qrDraw(doc,b,x,y,w){
+  const e=V.emp,qd=[e.ruc,'03',b.serie,String(b.correlativo).padStart(8,'0'),'0.00',Number(b.total).toFixed(2),b.fecha_emision,b.cli_tipo_doc==='RUC'?'6':'1',b.cli_num_doc,b.hash||''].join('|');
+  const q=window.qrcode(0,'M');q.addData(qd);q.make();const n=q.getModuleCount(),sz=w/n;doc.setFillColor(0,0,0);
+  for(let r_=0;r_<n;r_++)for(let c_=0;c_<n;c_++)if(q.isDark(r_,c_))doc.rect(x+c_*sz,y+r_*sz,sz,sz,'F');
+}
+/* ticket de 80 mm (impresora térmica) */
+async function pdfTicket(id,btn){
+  const b=V.bol.find(x=>x.id===id);if(!b)return;if(btn)btn.disabled=true;
+  try{await loadJs(LIBS.jspdf);await loadJs(LIBS.qr)}catch(e){toast('No se pudo cargar el generador de PDF. Revisa tu conexión.');if(btn)btn.disabled=false;return}
+  const e=V.emp,lg=await logoData(),W=80,M=5,CX=40,m2=n=>Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const build=(doc,draw)=>{let y=6;const T_=(t,o)=>{o=o||{};doc.setFont('helvetica',o.b?'bold':'normal');doc.setFontSize(o.s||7.5);
+      const ls=doc.splitTextToSize(String(t),W-2*M);ls.forEach(l=>{if(draw)doc.text(l,o.a==='l'?M:o.a==='r'?W-M:CX,y,{align:o.a==='l'?'left':o.a==='r'?'right':'center'});y+=(o.s||7.5)*0.42})};
+    const hr=()=>{if(draw){doc.setLineDashPattern([0.8,0.6],0);doc.line(M,y-1.5,W-M,y-1.5)}y+=2};
+    const kv=(k,v)=>{doc.setFontSize(7.5);doc.setFont('helvetica','bold');if(draw)doc.text(k,M,y);doc.setFont('helvetica','normal');const ls=doc.splitTextToSize(String(v),W-2*M-24);ls.forEach(l=>{if(draw)doc.text(l,M+24,y);y+=3.2})};
+    if(lg){if(draw)doc.addImage(lg,'PNG',CX-12,y,24,21);y+=23}
+    T_(e.razon_social,{b:1,s:9});T_('R.U.C. '+e.ruc,{b:1});T_(e.direccion,{s:6.5});T_('Tel. '+e.telefono+' · '+e.email,{s:6.5});y+=1;hr();
+    T_('BOLETA DE VENTA ELECTRÓNICA',{b:1,s:8.5});T_(bolNum(b),{b:1,s:9});y+=1;hr();
+    kv('Fecha',dmy(b.fecha_emision));kv(b.cli_tipo_doc==='RUC'?'RUC':'DNI',b.cli_num_doc);kv('Cliente',b.cli_nombre);kv('Dirección',b.cli_direccion+', '+b.cli_distrito);kv('Vendedor',b.emitido_nombre);kv('Pago','CONTADO · SOL');hr();
+    T_('1 UN  '+b.prod_codigo+'  '+b.prod_descripcion,{a:'l',s:7});T_(b.lote_texto,{a:'l',s:7});T_('S/ '+m2(b.total),{a:'r',b:1});hr();
+    kv(b.afectacion,'S/ '+m2(b.total));kv('IGV','S/ 0.00');doc.setFontSize(9);doc.setFont('helvetica','bold');if(draw){doc.text('TOTAL',M,y+1);doc.text('S/ '+m2(b.total),W-M,y+1,{align:'right'})}y+=5;
+    T_(enLetras(b.total),{s:6.5});hr();T_(b.comentario,{s:6.5,a:'l'});y+=2;
+    if(draw)qrDraw(doc,b,CX-15,y,30);y+=32;T_('Representación impresa de la Boleta de Venta Electrónica',{s:6});
+    if(b.anulada)T_('*** ANULADA ***',{b:1,s:10});return y+4};
+  const probe=new window.jspdf.jsPDF({unit:'mm',format:[W,400]});const H=build(probe,false);
+  const doc=new window.jspdf.jsPDF({unit:'mm',format:[W,Math.max(100,H)]});build(doc,true);doc.save(bolNum(b)+'_ticket.pdf');
   if(btn)btn.disabled=false;
 }
 
@@ -664,14 +755,22 @@ document.addEventListener('click',ev=>{
   else if(a==='v-ve-go')doEmit(b);
   else if(a==='v-ver-bol')verBol(id);
   else if(a==='v-pdf')pdfBoleta(id,b);
+  else if(a==='v-ticket')pdfTicket(id,b);
+  else if(a==='v-mail')mailBol(id,b);
+  else if(a==='v-xml')getXml(id);
+  else if(a==='v-retry')retry(id,b);
+  else if(a==='v-anular')openAnular(id);
+  else if(a==='v-bpage'){V.bpage=Number(id)||1;render()}
+  else if(a==='v-bf-clear'){V.bf={};V.bpage=1;render()}
 });
 document.addEventListener('submit',ev=>{
   const f=ev.target;if(f.id!=='mf'||!/^v/.test(f.dataset.kind||''))return;ev.preventDefault();
-  const k=f.dataset.kind;if(k==='vc')saveCli();else if(k==='vp')saveProy();else if(k==='vl')saveLot();else if(k==='vb')saveBulk();else if(k==='vx')saveEmp();else if(k==='ve')emitCheck();
+  const k=f.dataset.kind;if(k==='vc')saveCli();else if(k==='vp')saveProy();else if(k==='vl')saveLot();else if(k==='vb')saveBulk();else if(k==='vx')saveEmp();else if(k==='ve')emitCheck();else if(k==='va')saveAnular();
 });
 document.addEventListener('input',ev=>{
   const t=ev.target,k=t.dataset&&t.dataset.actIn;
   if(k==='vfq'){V.fq=t.value;V.page=1;render();return}
+  if(k==='vbf'&&t.type!=='date'&&t.tagName!=='SELECT'){V.bf[t.dataset.k]=t.value.trim();V.bpage=1;render();return}
   const f=t.closest&&t.closest('#mf');if(!f||!/^v/.test(f.dataset.kind||''))return;
   if(t.id==='v-doc'){t.value=t.value.replace(/\D/g,'');cliSync()}
   if(t.id==='v-tel'||t.id==='v-cdni'||t.id==='vx-ruc'||t.id==='vx-tel')t.value=t.value.replace(/\D/g,'');
@@ -681,6 +780,7 @@ document.addEventListener('input',ev=>{
 document.addEventListener('change',ev=>{
   const t=ev.target,k=t.dataset&&t.dataset.actIn;
   if(k==='vfact'){V.fact=t.value;V.page=1;render();return}
+  if(k==='vbf'){V.bf[t.dataset.k]=t.value.trim();V.bpage=1;render();return}
   if(k==='vpid'){V.pid=t.value;V.fest='';render();return}
   if(k==='vfest'){V.fest=t.value;render();return}
   const f=t.closest&&t.closest('#mf');if(!f||!/^v/.test(f.dataset.kind||''))return;
