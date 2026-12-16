@@ -37,11 +37,11 @@ const dbErr=e=>{const c=e&&e.code;return c==='23505'?'Ya existe un cliente con e
 
 /* ---------- datos ---------- */
 async function loadAll(){
-  const [a,b,c,d,f,g,h]=await Promise.all([sb.from('vb_clientes').select('*').order('nombres').limit(10000),sb.from('vb_proyectos').select('*'),sb.from('vb_lotes').select('*').limit(20000),
-    sb.from('vb_empresa').select('*').eq('id',1).maybeSingle(),sb.from('vb_boletas').select('*').order('created_at',{ascending:false}).limit(20000),sb.from('vb_abonos').select('id,nro_operacion,cliente_id,lote_id,monto,fecha_abono').limit(50000),sb.from('vb_cuotas').select('*').order('nro').limit(50000)]);
+  const [a,b,c,d,f,g,h,k]=await Promise.all([sb.from('vb_clientes').select('*').order('nombres').limit(10000),sb.from('vb_proyectos').select('*'),sb.from('vb_lotes').select('*').limit(20000),
+    sb.from('vb_empresa').select('*').eq('id',1).maybeSingle(),sb.from('vb_boletas').select('*').order('created_at',{ascending:false}).limit(20000),sb.from('vb_abonos').select('id,nro_operacion,cliente_id,lote_id,monto,fecha_abono').limit(50000),sb.from('vb_cuotas').select('*').order('nro').limit(50000),sb.from('vb_envios_sunat').select('*').order('created_at',{ascending:false}).limit(30)]);
   const e=a.error||b.error||c.error||d.error||f.error||g.error||h.error;
   if(e){V.err=dbErr(e);V.ready=true;render();return}
-  V.cli=a.data||[];V.proy=b.data||[];V.lot=c.data||[];V.emp=d.data||null;V.bol=f.data||[];V.abo=g.data||[];V.cuo=h.data||[];V.err='';V.ready=true;render();
+  V.cli=a.data||[];V.proy=b.data||[];V.lot=c.data||[];V.emp=d.data||null;V.bol=f.data||[];V.abo=g.data||[];V.cuo=h.data||[];V.env=k.error?[]:(k.data||[]);V.err='';V.ready=true;render();
 }
 const loadCli=loadAll;
 function start(){loadAll();sb.rpc('vb_avisar_cuotas').then(()=>{},()=>{});window.addEventListener('focus',()=>{if(S.mod==='ventas')loadCli()})}
@@ -335,7 +335,7 @@ async function expLot(){
 /* ---------- Pieza 3: emitir boleta ---------- */
 const bolNum=b=>b.serie+'-'+String(b.correlativo).padStart(8,'0');
 const SOL={Pendiente:'m',Aceptada:'ok',Observada:'a',Rechazada:'c',Anulada:'b'};
-const solPill=b=>{const e=b.anulada?'Anulada':b.estado_sunat;return `<span class="pill ${SOL[e]||'b'}">${esc(e==='Observada'?'Aceptada con observación':e)}</span>`};
+const solPill=b=>{const e=b.anulada?'Anulada':b.estado_sunat,pr=b.sunat_entorno==='pruebas'&&!b.anulada&&e!=='Pendiente';return `<span class="pill ${pr?'i':SOL[e]||'b'}" ${pr?'title="Enviada al entorno de pruebas de SUNAT: se volverá a enviar al pasar a producción"':''}>${esc((e==='Observada'?'Aceptada con observación':e)+(pr?' (pruebas)':''))}</span>`+(b.anulada&&b.baja_estado?` <span class="small">baja ${esc(b.baja_estado.toLowerCase())}</span>`:'')};
 const addDays=(iso,n)=>{const [y,m,d]=iso.split('-').map(Number);const t=new Date(Date.UTC(y,m-1,d)+n*864e5);return t.toISOString().slice(0,10)};
 function vBoletas(){
   const emp=V.emp?'':`<div class="note warn">${isAdmin()?'Antes de emitir, completa los <b>Datos de la empresa</b> (RUC, dirección, serie).':'El administrador debe completar los datos de la empresa antes de emitir boletas.'}</div>`;
@@ -355,7 +355,11 @@ function vBoletas(){
    <td class="wrap">${esc(projName(b.proyecto_id))}<span class="small">${esc(b.lote_texto.replace('VENTA DE ',''))}</span></td><td>${solPill(b)}</td><td class="n">${money2(b.total)}</td>
    <td class="act"><button class="btn sm" data-act="v-ver-bol" data-id="${b.id}">Acciones</button></td></tr>`).join('');
   const pager=pages>1?`<div class="vb-pager"><button class="btn sm" data-act="v-bpage" data-id="${V.bpage-1}" ${V.bpage<=1?'disabled':''}>Anterior</button><span class="hint">Página ${V.bpage} de ${pages}</span><button class="btn sm" data-act="v-bpage" data-id="${V.bpage+1}" ${V.bpage>=pages?'disabled':''}>Siguiente</button></div>`:'';
-  return emp+bar+(rows?`<div class="scroll"><table><thead><tr><th data-p="0">Documento</th><th>Serie-número</th><th>Cliente</th><th data-p="1">Emitido por</th><th class="n">Fecha</th><th data-p="2">Proyecto y lote</th><th data-p="3">Estado SUNAT</th><th class="n">Total</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty"><b>Sin resultados</b><span>Cambia o limpia los filtros.</span></div>')+pager;
+  const np=V.bol.filter(b=>!b.anulada&&b.estado_sunat==='Pendiente').length;
+  const sun=`<div class="note${np?' warn':''}" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>${np?`<b>${np} boleta${np>1?'s':''} pendiente${np>1?'s':''} de envío a SUNAT.</b> Se envían solas cada noche; también puedes enviarlas ahora.`:'Todas las boletas están enviadas a SUNAT.'} Entorno: <b>${V.emp&&V.emp.entorno==='produccion'?'Producción':'Pruebas'}</b>.</span>${np?'<button class="btn sm" data-act="v-sunat-now">Enviar a SUNAT ahora</button>':''}</div>`;
+  const envs=(V.env||[]).slice(0,10).map(e=>`<tr><td class="n">${esc(new Date(e.created_at).toLocaleString('es-PE'))}</td><td>${e.tipo==='baja'?'Baja (resumen)':'Boleta'}</td><td class="mono">${esc(e.archivo)}</td><td>${esc(e.estado)}${e.entorno==='pruebas'?' <span class="small">pruebas</span>':''}</td><td class="wrap small">${esc([e.codigo,e.mensaje].filter(Boolean).join(' · '))}</td></tr>`).join('');
+  const envCard=envs?`<details class="card"><summary><b>Últimos envíos a SUNAT</b></summary><div class="scroll" style="margin-top:8px"><table data-nofit="1"><thead><tr><th class="n">Fecha</th><th>Tipo</th><th>Archivo</th><th>Estado</th><th>Respuesta</th></tr></thead><tbody>${envs}</tbody></table></div></details>`:'';
+  return emp+sun+bar+(rows?`<div class="scroll"><table><thead><tr><th data-p="0">Documento</th><th>Serie-número</th><th>Cliente</th><th data-p="1">Emitido por</th><th class="n">Fecha</th><th data-p="2">Proyecto y lote</th><th data-p="3">Estado SUNAT</th><th class="n">Total</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty"><b>Sin resultados</b><span>Cambia o limpia los filtros.</span></div>')+pager+envCard;
 }
 function bolFilter(){
   const F=V.bf,q=s_=>String(s_||'').toLowerCase(),n=F.num?F.num.toUpperCase().replace(/\s/g,''):'';
@@ -374,7 +378,7 @@ function openEmp(){
    fld('vx-mail',req('Email'),`<input id="vx-mail" type="email" value="${esc(e.email||'')}">`)+
    fld('vx-serie',req('Serie de boletas'),`<input id="vx-serie" maxlength="4" value="${esc(e.serie||'')}" style="text-transform:uppercase" ${usada?'readonly':''}>`,usada?'Ya hay boletas con esta serie: no se cambia.':'B y 3 letras o números (ejemplo B002). Distinta de la B001 de Defontana.')+
    fld('vx-af',req('Tipo de afectación'),`<select id="vx-af">${['Inafecto','Exonerado'].map(a=>`<option ${e.afectacion===a?'selected':''}>${a}</option>`).join('')}</select>`,'Confirmar con el contador. En Defontana se usaba Inafecto.')+
-   `<div class="fld"><label>Envío a SUNAT</label><div>${e.entorno==='produccion'?'<span class="pill ok">Producción</span>':'<span class="pill m">Pruebas</span>'} <span class="hint">Se activa en la pieza de envío a SUNAT.</span></div></div>`;
+   fld('vx-env',req('Envío a SUNAT'),`<select id="vx-env"><option value="pruebas" ${e.entorno!=='produccion'?'selected':''}>Pruebas (SUNAT beta, no tiene valor legal)</option><option value="produccion" ${e.entorno==='produccion'?'selected':''}>Producción (valor legal)</option></select>`,'Pasa a Producción solo cuando las pruebas salgan bien y el certificado real esté instalado. Las boletas enviadas en pruebas se reenvían solas a producción.',true);
   openModal('Datos de la empresa',body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`);
   $('#mf').dataset.kind='vx';
 }
@@ -388,7 +392,7 @@ async function saveEmp(){
   if(!RX_MAIL.test(mail)){setErr('vx-mail','Escribe un email válido.');ok=false}
   if(!/^B[A-Z0-9]{3}$/.test(serie)){setErr('vx-serie','La serie es B y 3 letras o números (ejemplo B002).');ok=false}else if(serie==='B001'){setErr('vx-serie','B001 es la serie de Defontana. Usa otra para que los números no se crucen.');ok=false}
   if(!ok)return;
-  const r=await busy(f,()=>sb.from('vb_empresa').upsert({id:1,ruc,razon_social:rs,direccion:dir,telefono:tel,email:mail,serie,afectacion:gv('vx-af')}).select().single());if(!r)return;
+  const r=await busy(f,()=>sb.from('vb_empresa').upsert({id:1,ruc,razon_social:rs,direccion:dir,telefono:tel,email:mail,serie,afectacion:gv('vx-af'),entorno:gv('vx-env')}).select().single());if(!r)return;
   V.emp=r;closeModal();toast('Datos de la empresa guardados');render();
 }
 /* formulario de emisión: solo lo que cambia en cada boleta */
@@ -501,8 +505,15 @@ async function retry(id,btn){
   btn.disabled=true;btn.textContent='Enviando…';
   const r=await sb.functions.invoke('vb-sunat',{body:{accion:'enviar',boleta_id:id}});
   btn.disabled=false;btn.textContent='Reintentar envío';
-  if(r.error){toast('El envío a SUNAT todavía no está instalado o no respondió. La boleta sigue Pendiente.');return}
-  await loadAll();closeModal();toast('Envío registrado. Revisa el estado SUNAT.');
+  if(r.error){toast('No se pudo conectar con el envío a SUNAT. La boleta sigue Pendiente.');return}
+  await loadAll();closeModal();const d=r.data||{};toast('SUNAT: '+(d.estado||'sin respuesta')+(d.mensaje?' · '+d.mensaje:''));
+}
+async function sunatNow(btn){
+  btn.disabled=true;btn.textContent='Enviando…';
+  const r=await sb.functions.invoke('vb-sunat',{body:{accion:'diario'}});
+  btn.disabled=false;btn.textContent='Enviar a SUNAT ahora';
+  if(r.error){toast('No se pudo conectar con el envío a SUNAT. Se intentará de nuevo esta noche.');return}
+  const d=r.data||{};await loadAll();toast(`Enviadas: ${d.enviadas||0} · bajas: ${d.bajas||0}${d.errores&&d.errores.length?' · con errores, revisa el detalle':''}`);
 }
 async function getXml(id){
   const b=V.bol.find(x=>x.id===id);if(!b)return;
@@ -905,6 +916,7 @@ document.addEventListener('click',ev=>{
   else if(a==='v-mail')mailBol(id,b);
   else if(a==='v-xml')getXml(id);
   else if(a==='v-retry')retry(id,b);
+  else if(a==='v-sunat-now')sunatNow(b);
   else if(a==='v-anular')openAnular(id);
   else if(a==='v-bpage'){V.bpage=Number(id)||1;render()}
   else if(a==='v-bf-clear'){V.bf={};V.bpage=1;render()}
