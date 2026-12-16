@@ -426,6 +426,7 @@ const MODULES=[
  {id:'proyectos',name:'Proyectos y lotes',live:true},
  {id:'kardex',name:'Kardex de regalos',live:true,desc:'Compras (entradas) y entregas (salidas) de regalos a clientes, con stock, costo promedio, valor entregado y alertas de stock mínimo.',items:['Catálogo de productos','Registro de movimientos con sustento','Stock consolidado y resumen']},
  {id:'alquileres',name:'Alquileres vigentes',live:true,desc:'Contratos y adendas de alquiler, con el calendario de pagos según su periodicidad y el comprobante de cada pago.',items:['Lista de contratos y adendas','Pagos por mes y comprobantes','Vigencia y vencimientos']},
+ {id:'ventas',name:'Ventas y boletas',live:true},
  {id:'banco',name:'Movimientos bancarios',live:true,desc:'Detalle de movimientos de la cuenta bancaria por mes, con ingresos, egresos, saldos y sustento de cada operación.',items:['Movimientos del mes','Saldos y conciliación','Operaciones sin sustento']}
 ];
 const TABS=[['resumen','Resumen'],['proyectos','Proyectos'],['lotes','Lotes por año'],['escrituras','Escrituras'],['servicios','Servicios'],['calidad','Control de calidad']];
@@ -681,7 +682,7 @@ S.KC=null;
 const slug=c=>String(c).trim().toUpperCase().replace(/[^A-Z0-9_\-.~:@+]/g,'_');
 const kcode=c=>String(c||'').trim().toUpperCase();
 const hoy=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-S.t={cie:[],who:{},pre:[],fic:[],vars:[],cfg:null,ade:[],rAde:false,dec:false,tab:'tareo',month:hoy().slice(0,7),cache:{},err:{},busy:false};
+S.t={cie:[],who:{},pre:[],fic:[],per:{},perErr:false,vars:[],cfg:null,ade:[],rAde:false,dec:false,tab:'tareo',month:hoy().slice(0,7),cache:{},err:{},busy:false};
 const igvRate=()=>{const v=num(S.k.cfg.igv);return (v==null?18:v)/100};
 function validDoc(v){
   v=String(v||'').trim();
@@ -1822,7 +1823,9 @@ const tLock=()=>{if(tClosed()){toast('Este mes está cerrado. Reábrelo para hac
 const tCfg=()=>{const sn=tSnap(),c=(sn?sn.cfg:S.t.cfg)||{};return {...TDEF,...c,afp:{...TDEF.afp,...(c.afp||{})}}};
 const tAsis=id=>{const c=S.t.cache[S.t.month];return c&&(c.sum||[]).find(x=>x.user_id===id)||{}};
 const tFicRaw=id=>S.t.fic.find(x=>x.id===id)||{};
-const tFic=id=>{const sn=tSnap();if(sn)return sn.fic[id]||{};const f=tFicRaw(id),a=tAsis(id);return {...f,dni:a.dni||f.dni||'',cargo:a.cargo||f.cargo||''}};
+/* DNI y cargo vienen de TaskFlow (profile_private.dni y profiles.cargo) por la RPC ctl_people */
+async function tPeople(){try{const r=await sb.rpc('ctl_people');if(r.error)throw r.error;const m={};(r.data||[]).forEach(x=>{m[x.user_id]={dni:x.dni||'',cargo:x.cargo||''}});S.t.per=m;S.t.perErr=false}catch(e){S.t.perErr=true}render()}
+const tFic=id=>{const sn=tSnap();if(sn)return sn.fic[id]||{};const f=tFicRaw(id),p=S.t.per[id]||{};return {...f,dni:p.dni||f.dni||'',cargo:p.cargo||f.cargo||''}};
 const tVar=id=>{const sn=tSnap();return sn?(sn.vars[id]||{}):(S.t.vars.find(x=>x.id===S.t.month+'_'+id)||{})};
 const TTABS=[['planilla','Planilla'],['tareo','Tareo'],['adelantos','Adelantos'],['prestamos','Préstamos'],['horas','Horas extra'],['tardanzas','Tardanzas']];
 const TCODES=[['A','ASISTIO'],['FE','FERIADO'],['FT','FERIADO TRABAJADO'],['D','DESCANSO'],['DT','DESCANSO TRABAJADO'],['NA','NO ASISTIO (INASISTENCIA INJUSTIFICADA)'],
@@ -2027,11 +2030,12 @@ function tPlan(M){
 function openFic(uid){
   if(tLock())return;
   const e=tEmpList().find(x=>x.id===uid);if(!e)return;const f=tFic(uid),v=tVar(uid),mes=tMonthTxt(S.t.month);
+  const noTF=S.t.perErr?'No se pudo leer de TaskFlow (falta aplicar el SQL ctl_people)':'Falta registrarlo en TaskFlow (Colaboradores → Ver / Editar)';
   const inp=(id,val,ex='')=>`<input id="${id}" ${ex} value="${esc(val==null?'':val)}" autocomplete="off">`,numI=(id,val)=>`<input id="${id}" type="number" min="0" step="0.01" inputmode="decimal" value="${val==null?'':esc(val)}">`;
   const body=`<div class="fld full"><label>Colaborador (viene de Asistencia)</label><div><b>${esc(String(e.name||'').toUpperCase())}</b></div></div>`+
-   `<div class="fld"><label>DNI (viene de Asistencia)</label><div>${f.dni?esc(f.dni):'<span class="hint">Aún no lo envía Asistencia</span>'}</div></div>`+
+   `<div class="fld"><label>DNI (viene de TaskFlow)</label><div>${f.dni?esc(f.dni):`<span class="hint">${noTF}</span>`}</div></div>`+
    fld('tf-sueldo','Remuneración básica (S/)',numI('tf-sueldo',f.sueldo))+
-   `<div class="fld"><label>Cargo u ocupación (viene de Asistencia)</label><div>${f.cargo?esc(f.cargo):'<span class="hint">Aún no lo envía Asistencia</span>'}</div></div>`+
+   `<div class="fld"><label>Cargo u ocupación (viene de TaskFlow)</label><div>${f.cargo?esc(f.cargo):`<span class="hint">${noTF}</span>`}</div></div>`+
    fld('tf-modalidad','Modalidad',`<select id="tf-modalidad"><option value="">Elige</option>${TMOD.map(x=>`<option ${f.modalidad===x?'selected':''}>${x}</option>`).join('')}</select>`)+
    fld('tf-pension','Sistema de pensiones',`<select id="tf-pension"><option value="">Elige</option>${TPENS.map(x=>`<option ${f.pension===x?'selected':''}>${x}</option>`).join('')}</select>`)+
    fld('tf-ingreso','Fecha de ingreso',`<input id="tf-ingreso" type="date" value="${esc(f.ingreso||'')}">`)+
@@ -2370,7 +2374,7 @@ function renderCore(){
   S.C=compute();S.KC=computeK();S.AC=computeA();S.BC=computeB();
   renderSide();
   const main=$('#main');
-  if(S.mod==='proyectos')main.innerHTML=viewProyectos();else if(S.mod==='kardex')main.innerHTML=viewKardex();else if(S.mod==='alquileres')main.innerHTML=viewAlq();else if(S.mod==='banco')main.innerHTML=viewBanco();else if(S.mod==='tareo'){main.innerHTML=viewTareo();tEnsure()}else main.innerHTML=viewPending(MODULES.find(m=>m.id===S.mod));
+  if(S.mod==='proyectos')main.innerHTML=viewProyectos();else if(S.mod==='kardex')main.innerHTML=viewKardex();else if(S.mod==='alquileres')main.innerHTML=viewAlq();else if(S.mod==='banco')main.innerHTML=viewBanco();else if(S.mod==='tareo'){main.innerHTML=viewTareo();tEnsure()}else if(S.mod==='ventas')main.innerHTML=window.VB?VB.view():'<div class="empty"><b>Cargando…</b></div>';else main.innerHTML=viewPending(MODULES.find(m=>m.id===S.mod));
   cardTables();fitTables();
   if(lastFocus){const el=main.querySelector('[data-fk="'+lastFocus+'"]');if(el){el.focus();try{if(el.type==='text'||el.type==='search'){const n=el.value.length;el.setSelectionRange(n,n)}else el.select()}catch(e){}}}
 }
@@ -2378,7 +2382,7 @@ function renderSide(){
   const nA=S.C.alerts.filter(a=>a.sev!=='i').length;
   const nT=tRevisar(),nK=S.KC?S.KC.alerts.filter(a=>a.sev!=='i').length:0,nQ=S.AC?S.AC.alerts.filter(a=>a.sev!=='i').length:0,nB=S.BC?S.BC.alerts.filter(a=>a.sev!=='i').length:0;
   $('#mods').innerHTML=MODULES.map(m=>`<li><button class="mod ${m.live?'live':''}" data-act="mod" data-id="${m.id}" ${S.mod===m.id?'aria-current="page"':''}>
-    <span class="dot"></span><span>${esc(m.name)}</span>${m.live?(((m.id==='kardex'?nK:m.id==='alquileres'?nQ:m.id==='banco'?nB:m.id==='tareo'?nT:nA))?`<span class="cnt" title="Hallazgos por revisar">${m.id==='kardex'?nK:m.id==='alquileres'?nQ:m.id==='banco'?nB:m.id==='tareo'?nT:nA}</span>`:''):'<span class="tag">Pendiente</span>'}</button></li>`).join('');
+    <span class="dot"></span><span>${esc(m.name)}</span>${m.live?(((m.id==='kardex'?nK:m.id==='alquileres'?nQ:m.id==='banco'?nB:m.id==='tareo'?nT:m.id==='ventas'?(window.VB?VB.count():0):nA))?`<span class="cnt" title="Hallazgos por revisar">${m.id==='kardex'?nK:m.id==='alquileres'?nQ:m.id==='banco'?nB:m.id==='tareo'?nT:m.id==='ventas'?(window.VB?VB.count():0):nA}</span>`:''):'<span class="tag">Pendiente</span>'}</button></li>`).join('');
   $('#store').className='store'+(Store.mode==='local'?' local':'');
   $('#store').innerHTML=Store.mode==='pending'?'<i></i><span>Conectando…</span>':Store.mode==='db'?'<i></i><span>Los datos se guardan solos y se ven desde cualquier dispositivo con acceso.</span>':'<i></i><span>Los datos se guardan solo en este navegador.</span>';
 }
@@ -3506,12 +3510,17 @@ document.addEventListener('keydown',ev=>{
 document.addEventListener('wheel',ev=>{const t=document.activeElement;if(t&&t.tagName==='INPUT'&&t.type==='number'&&t===ev.target)t.blur()},{passive:true});
 window.addEventListener('hashchange',()=>{readHash();render()});
 
+/* ---------- puente para módulos en archivos aparte (ventas.js) ---------- */
+window.CTL={S,sb,$,esc,num,nf,money,fdate,hoy,cmpTxt,fld,openModal,closeModal,setErr,clearErrs,gv,toast,render,setRoute,UBIGEO,ubOpts,ubProvs,ubDists,validDoc,DL,saveBook,newSheet,put,merge,dv,lkey,zLbl,ldet,zonaTipo,parseLotes};
+
 /* ---------- arranque ---------- */
 function mark(k){S.ready[k]=true;render()}
 (async function start(){
   readHash();
   render();
   if(!(await checkAccess()))return;
+  tPeople();
+  if(window.VB)VB.start();
   await Store.init();
   S.mode=Store.mode;
   S.canExport=true;
@@ -3539,4 +3548,5 @@ function mark(k){S.ready[k]=true;render()}
 })();
 })();
 </script>
+<script src="ventas.js"></script>
 </body></html>
