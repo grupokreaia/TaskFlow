@@ -603,24 +603,31 @@ function openCron(lid){
   const body=`<dl class="dl full"><dt>Lote</dt><dd>${esc(projName(l.proyecto_id))} · ${esc(loteTxt(l))}</dd><dt>Cliente</dt><dd>${esc(c.nombres||'')}</dd><dt>Precio / pagado / saldo</dt><dd class="mono">${money2(l.precio)} / ${money2(pag)} / <b>${money2(saldo)}</b></dd></dl>`+
    (cu.length?`<div class="scroll full" style="grid-column:1/-1"><table data-nofit="1"><thead><tr><th class="n">Cuota</th><th class="n">Vence</th><th class="n">Monto</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="hint full" style="grid-column:1/-1">Este lote no tiene cronograma. Es opcional: sirve para recibir avisos de cuotas por vencer y vencidas.</p>')+
    (saldo>0?`<div class="full" style="grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px"><b>${cu.length?'Rehacer':'Generar'} cronograma del saldo</b></div>`+
+   fld('vq-tot',req('Monto total a pagar en cuotas (S/)'),`<input id="vq-tot" type="number" min="${saldo.toFixed(2)}" max="${Number(l.precio).toFixed(2)}" step="0.01" inputmode="decimal" value="${saldo.toFixed(2)}">`,'Por defecto, el saldo de hoy. Para un cliente antiguo pon el monto financiado desde el inicio (precio menos la inicial): lo que ya pagó se aplica a las primeras cuotas.')+
    fld('vq-n',req('Número de cuotas'),`<input id="vq-n" type="number" min="1" max="120" step="1" inputmode="numeric">`,'Mensuales, de igual monto. La última ajusta los centavos.')+
-   fld('vq-f',req('Vencimiento de la primera cuota'),`<input id="vq-f" type="date" min="${hoy()}">`)+`<div class="full hint" id="vq-prev" style="grid-column:1/-1"></div>`:'');
+   fld('vq-f',req('Vencimiento de la primera cuota'),`<input id="vq-f" type="date" min="2000-01-01">`,'Puede ser una fecha pasada, si el cliente empezó a pagar antes de este sistema.')+`<div class="full hint" id="vq-prev" style="grid-column:1/-1"></div>`:'');
   openModal('Cronograma de cuotas',body,`<button type="button" class="btn" data-act="close">Cerrar</button>${saldo>0?`<button type="submit" class="btn primary">${cu.length?'Rehacer cronograma':'Generar cronograma'}</button>`:''}`,cu.length?`<button type="button" class="btn danger" data-act="v-cron-del" data-id="${lid}">Quitar cronograma</button>`:'');
   const f=$('#mf');f.dataset.kind='vq';f.dataset.id=lid;
 }
 function cronPlan(lid){
   const l=V.lot.find(x=>x.id===lid),n=num(gv('vq-n')),f=gv('vq-f');if(!l||!(n>=1)||!Number.isInteger(n)||!f)return null;
-  const saldo=Math.round((Number(l.precio)-abonado(lid))*100),base=Math.floor(saldo/n),out=[];
+  const tq=num(gv('vq-tot')),saldo=Math.round((tq>0?tq:Number(l.precio)-abonado(lid))*100),base=Math.floor(saldo/n),out=[];
   const [y,m,d]=f.split('-').map(Number);
   for(let i=0;i<n;i++){const dt=new Date(Date.UTC(y,m-1+i,1)),last=new Date(Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()+1,0)).getUTCDate();
     out.push({nro:i+1,fecha_venc:dt.getUTCFullYear()+'-'+String(dt.getUTCMonth()+1).padStart(2,'0')+'-'+String(Math.min(d,last)).padStart(2,'0'),monto:(i===n-1?saldo-base*(n-1):base)/100})}
   return out;
 }
-function cronPrev(){const f=$('#mf'),b=$('#vq-prev');if(!b)return;const P=cronPlan(f.dataset.id);b.textContent=P?P.length+' cuotas: '+P.slice(0,3).map(q=>fdate(q.fecha_venc)+' '+money2(q.monto)).join(' · ')+(P.length>3?' …':''):''}
+function cronPrev(){const f=$('#mf'),b=$('#vq-prev');if(!b)return;const P=cronPlan(f.dataset.id);if(!P){b.textContent='';return}
+  const l=V.lot.find(x=>x.id===f.dataset.id),tot=P.reduce((a,q)=>a+q.monto,0);let ya=abonado(l.id)-(Number(l.precio)-tot)+0.001,cub=0;P.forEach(q=>{if(ya>=q.monto){ya-=q.monto;cub++}else ya=-1});
+  b.textContent=P.length+' cuotas: '+P.slice(0,3).map(q=>fdate(q.fecha_venc)+' '+money2(q.monto)).join(' · ')+(P.length>3?' …':'')+(cub?' · con lo ya pagado quedan cubiertas '+cub+' cuota'+(cub>1?'s':''):'')}
 async function saveCron(){
   clearErrs();const f=$('#mf'),lid=f.dataset.id,n=num(gv('vq-n')),fe=gv('vq-f');let ok=true;
   if(!(n>=1&&n<=120&&Number.isInteger(n))){setErr('vq-n','Escribe un número entero de cuotas (1 a 120).');ok=false}
-  if(!fe){setErr('vq-f','Indica el vencimiento de la primera cuota.');ok=false}else if(fe<hoy()){setErr('vq-f','No puede ser una fecha pasada.');ok=false}
+  if(!fe){setErr('vq-f','Indica el vencimiento de la primera cuota.');ok=false}else if(fe<'2000-01-01'){setErr('vq-f','Revisa la fecha.');ok=false}
+  {const l=V.lot.find(x=>x.id===lid),tq=num(gv('vq-tot')),sd=Math.max(0,Number(l.precio)-abonado(lid));
+   if(!(tq>0)){setErr('vq-tot','Escribe el monto a pagar en cuotas.');ok=false}
+   else if(tq<sd-0.005){setErr('vq-tot','No puede ser menor que el saldo actual ('+money2(sd)+').');ok=false}
+   else if(tq>Number(l.precio)+0.005){setErr('vq-tot','No puede ser mayor que el precio del lote ('+money2(l.precio)+').');ok=false}}
   if(!ok)return;const P=cronPlan(lid);if(!P||P.some(q=>q.monto<=0)){setErr('vq-n','Son demasiadas cuotas para el saldo.');return}
   const btn=f.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='Guardando…';
   const d=await sb.from('vb_cuotas').delete().eq('lote_id',lid);
