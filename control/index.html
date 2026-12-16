@@ -429,7 +429,7 @@ const MODULES=[
  {id:'ventas',name:'Ventas y boletas',live:true},
  {id:'banco',name:'Movimientos bancarios',live:true,desc:'Detalle de movimientos de la cuenta bancaria por mes, con ingresos, egresos, saldos y sustento de cada operación.',items:['Movimientos del mes','Saldos y conciliación','Operaciones sin sustento']}
 ];
-const TABS=[['resumen','Resumen'],['proyectos','Proyectos'],['lotes','Lotes por año'],['escrituras','Escrituras'],['servicios','Servicios'],['calidad','Control de calidad']];
+const TABS=[['resumen','Resumen'],['proyectos','Proyectos'],['clientes','Clientes'],['venta','Lotes y clientes'],['lotes','Lotes por año'],['escrituras','Escrituras'],['servicios','Servicios'],['calidad','Control de calidad']];
 
 /* ---------- estado ---------- */
 const S={mod:'proyectos',tab:'resumen',proyectos:[],escrituras:[],servicios:[],cfg:{...DEF_CFG},ready:{},mode:'pending',timeout:false,fEsc:'',C:null,canExport:false};
@@ -2406,7 +2406,7 @@ function viewProyectos(){
   ${body}`;
 }
 function tabBody(){
-  switch(S.tab){case 'resumen':return tResumen();case 'proyectos':return tProyectos();case 'lotes':return tLotes();case 'escrituras':return tEscrituras();case 'servicios':return tServicios();case 'calidad':return tCalidad();}
+  switch(S.tab){case 'resumen':return tResumen();case 'proyectos':return tProyectos();case 'lotes':return tLotes();case 'escrituras':return tEscrituras();case 'servicios':return tServicios();case 'calidad':return tCalidad();case 'clientes':case 'venta':return window.VB&&VB.tab?VB.tab(S.tab):'<div class="empty"><b>Cargando…</b></div>';}
   return '';
 }
 const emptyProy=()=>`<div class="empty"><b>Aún no hay proyectos</b><span>Agrega el primero con el botón, o pide que se cargue el Excel que enviaste.</span><button class="btn primary" data-act="new-p">Nuevo proyecto</button></div>`;
