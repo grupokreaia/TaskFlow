@@ -21,8 +21,8 @@ st.textContent=`
 document.head.appendChild(st);
 
 /* ---------- estado ---------- */
-const V=S.v={tab:'boletas',cli:[],proy:[],lot:[],emp:null,bol:[],abo:[],draft:null,bf:{},bpage:1,cuo:[],cv:'lote',cq:'',cpid:'',ready:false,err:'',fq:'',fact:'activos',page:1,pend:lsGet('vb_imp_pend',[]),pid:'',fest:''};
-const VTABS=[['boletas','Boletas'],['cobranza','Cobranza'],['clientes','Clientes'],['proyectos','Proyectos y lotes']];
+const V=S.v={tab:'boletas',cli:[],proy:[],lot:[],emp:null,bol:[],abo:[],draft:null,bf:{},bpage:1,cuo:[],cv:'lote',cq:'',cpid:'',rd:'',rh:'',rpid:'',ready:false,err:'',fq:'',fact:'activos',page:1,pend:lsGet('vb_imp_pend',[]),pid:'',fest:''};
+const VTABS=[['boletas','Boletas'],['cobranza','Cobranza'],['clientes','Clientes'],['proyectos','Proyectos y lotes'],['resumen','Resumen']];
 const LOCALES=['HUARAL','SEDE PRINCIPAL','TARAPOTO','YUNGAY'];
 const ESTADOS=['Disponible','Separado','Vendido'];
 const PAGE=50;
@@ -60,7 +60,7 @@ function view(){
    <div class="actions">${V.tab==='boletas'?`${isAdmin()?'<button class="btn" data-act="v-emp">Datos de la empresa</button>':''}<button class="btn primary" data-act="v-emit">Nueva boleta</button>`:''}${V.tab==='proyectos'?`<button class="btn" data-act="v-exp-lot">Exportar a Excel</button>`:''}${V.tab==='clientes'?`<button class="btn" data-act="v-imp">Importar desde Defontana</button><button class="btn" data-act="v-exp-cli">Exportar a Excel</button><button class="btn primary" data-act="v-new-cli">Nuevo cliente</button>`:''}</div></div>
   <div class="tabs" role="tablist">${VTABS.map(([id,n])=>`<button class="tab" role="tab" aria-selected="${V.tab===id}" data-act="v-tab" data-id="${id}">${n}</button>`).join('')}</div>${body}`;
 }
-function tabBody(){if(V.tab==='boletas')return vBoletas();if(V.tab==='cobranza')return vCobranza();if(V.tab==='clientes')return vClientes();if(V.tab==='proyectos')return vProyectos();return ''}
+function tabBody(){if(V.tab==='boletas')return vBoletas();if(V.tab==='cobranza')return vCobranza();if(V.tab==='resumen')return vResumen();if(V.tab==='clientes')return vClientes();if(V.tab==='proyectos')return vProyectos();return ''}
 function count(){return V.pend.length+V.cuo.filter(q=>cuotaEst(q)==='Vencida').length}
 
 /* ---------- Pieza 1: clientes ---------- */
@@ -621,6 +621,51 @@ async function expCob(){
   await saveBook([sh],'Cobranza_'+hoy()+'.xlsx');
 }
 
+/* ---------- Pieza 6: resumen de ventas y registro para el contador ---------- */
+const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const mesTxt=k=>MESES[Number(k.slice(5,7))-1]+' '+k.slice(0,4);
+function resRango(){const h=hoy();if(!V.rd)V.rd=h.slice(0,4)+'-01-01';if(!V.rh||V.rh>h)V.rh=h;if(V.rd>V.rh)V.rd=V.rh;return {d:V.rd,h:V.rh}}
+const resBol=()=>{const {d,h}=resRango();return V.bol.filter(b=>b.fecha_emision>=d&&b.fecha_emision<=h&&(!V.rpid||b.proyecto_id===V.rpid))};
+function grp(list,key,lab){const g={};list.forEach(b=>{const k=key(b);const o=g[k]=g[k]||{k,l:lab(b),n:0,m:0,an:0};if(b.anulada)o.an++;else{o.n++;o.m+=Number(b.total)}});return Object.values(g)}
+function vResumen(){
+  const {d,h}=resRango(),L=resBol(),ok=L.filter(b=>!b.anulada),tot=ok.reduce((a,b)=>a+Number(b.total),0),an=L.length-ok.length;
+  const pr=[...new Set(V.bol.map(b=>b.proyecto_id))].map(id=>`<option value="${id}" ${V.rpid===id?'selected':''}>${esc(projName(id))}</option>`).join('');
+  const bar=`<div class="toolbar"><div class="grp"><span class="hint">Desde</span><input class="cell-in" style="width:150px;text-align:left" type="date" max="${hoy()}" data-act-in="vrd" value="${d}" aria-label="Desde">
+   <span class="hint">Hasta</span><input class="cell-in" style="width:150px;text-align:left" type="date" max="${hoy()}" data-act-in="vrh" value="${h}" aria-label="Hasta">
+   <select class="cell-in" style="width:auto;text-align:left" data-act-in="vrpid" aria-label="Proyecto"><option value="">Todos los proyectos</option>${pr}</select></div>
+   <button class="btn primary" data-act="v-exp-reg" ${L.length?'':'disabled'}>Excel para el contador</button></div>`;
+  const kpis=`<div class="kpis"><div class="kpi"><span class="l">Ventas del periodo</span><span class="v" style="font-size:1.2rem">${money2(tot)}</span><span class="s">${fdate(d)} al ${fdate(h)}</span></div>
+   <div class="kpi"><span class="l">Boletas válidas</span><span class="v">${ok.length}</span><span class="s">${ok.length?'promedio '+money2(tot/ok.length):'—'}</span></div>
+   <div class="kpi"><span class="l">Anuladas</span><span class="v">${an}</span><span class="s">salen marcadas en el Excel</span></div>
+   <div class="kpi"><span class="l">Pendientes de SUNAT</span><span class="v" style="color:${ok.some(b=>b.estado_sunat==='Pendiente')?'var(--warn)':'inherit'}">${ok.filter(b=>b.estado_sunat==='Pendiente').length}</span><span class="s">aún sin respuesta</span></div></div>`;
+  if(!L.length)return bar+kpis+'<div class="empty"><b>No hay boletas en este periodo</b><span>Cambia las fechas o el proyecto.</span></div>';
+  const tbl=(t,rows,first)=>{const mx=Math.max(...rows.map(x=>x.m),1);
+    return `<div class="card"><h2>${t}</h2><div class="scroll"><table data-nofit="1"><thead><tr><th>${first}</th><th class="n">Boletas</th><th class="n">Monto</th><th></th></tr></thead><tbody>${rows.map(x=>`<tr><td class="wrap">${esc(x.l)}${x.an?`<span class="small">${x.an} anulada${x.an>1?'s':''}</span>`:''}</td><td class="n">${x.n}</td><td class="n">${money2(x.m)}</td><td style="width:30%"><div class="track"><div class="fill" style="width:${x.m/mx*100}%"></div></div></td></tr>`).join('')}
+     <tr><td><b>Total</b></td><td class="n"><b>${ok.length}</b></td><td class="n"><b>${money2(tot)}</b></td><td></td></tr></tbody></table></div></div>`};
+  const pm=grp(L,b=>b.fecha_emision.slice(0,7),b=>mesTxt(b.fecha_emision.slice(0,7))).sort((a,b)=>cmpTxt(a.k,b.k));
+  const pp=grp(L,b=>b.proyecto_id,b=>projName(b.proyecto_id)).sort((a,b)=>b.m-a.m);
+  const pu=grp(L,b=>b.emitido_nombre,b=>b.emitido_nombre).sort((a,b)=>b.m-a.m);
+  return bar+kpis+tbl('Por mes',pm,'Mes')+`<div class="grid2">${tbl('Por proyecto',pp,'Proyecto')}${tbl('Por usuario que emitió',pu,'Usuario')}</div>`;
+}
+/* registro de ventas del periodo (columnas principales del Registro de Ventas de SUNAT) */
+async function expReg(){
+  const {d,h}=resRango(),L=resBol().slice().sort((a,b)=>cmpTxt(a.fecha_emision,b.fecha_emision)||cmpTxt(a.serie,b.serie)||a.correlativo-b.correlativo),e=V.emp||{};
+  const head={font:{b:true,c:'FFFFFF'},fill:'1F4E78',al:{h:'center',v:'center',w:true}},title={font:{sz:12,b:true,c:'FFFFFF'},fill:'17365D',al:{h:'center',v:'center'}},cell={al:{v:'center',w:true}},M={nf:'#,##0.00'},AN={...cell,fill:'EDEDED',font:{c:'808080'}};
+  const H=['N.°','Fecha de emisión','Fecha de vencimiento','Tipo comprobante','Serie','Número','Tipo doc. cliente','N.° doc. cliente','Apellidos y nombres / Razón social','Base imponible gravada','Exonerada','Inafecta','IGV','Total','Moneda','Proyecto','Lote','Estado SUNAT','Observación'];
+  const sh=newSheet('REGISTRO DE VENTAS',{cols:[6,12,12,10,8,11,10,13,38,13,12,12,10,13,8,26,22,14,30],freeze:{r:5,c:0},landscape:true});
+  put(sh,1,1,'REGISTRO DE VENTAS · BOLETAS DE VENTA ELECTRÓNICAS',title);merge(sh,1,1,1,H.length,title);sh.heights[1]=22;
+  put(sh,2,1,(e.razon_social||'')+' · RUC '+(e.ruc||'')+' · Periodo '+fdate(d)+' al '+fdate(h)+(V.rpid?' · '+projName(V.rpid):''),{font:{i:true}});merge(sh,2,1,2,H.length);
+  put(sh,3,1,'Las boletas anuladas salen en gris con importes en cero. Tipo de comprobante 03 = Boleta de venta. Tipo de documento 1 = DNI, 6 = RUC.',{font:{sz:9,i:true,c:'595959'}});merge(sh,3,1,3,H.length);
+  H.forEach((x,i)=>put(sh,5,i+1,x,head));sh.heights[5]=32;
+  let t={g:0,ex:0,in:0,tot:0};
+  L.forEach((b,i)=>{const r_=6+i,st=b.anulada?AN:cell,v=b.anulada?0:Number(b.total),ex=b.afectacion==='Exonerado'?v:0,inf=b.afectacion==='Exonerado'?0:v;t.ex+=ex;t.in+=inf;t.tot+=v;
+    [i+1,{v:b.fecha_emision.split('-').reverse().join('/'),s:{nf:'@'}},{v:b.fecha_emision.split('-').reverse().join('/'),s:{nf:'@'}},{v:'03',s:{nf:'@'}},b.serie,{v:String(b.correlativo).padStart(8,'0'),s:{nf:'@'}},{v:b.cli_tipo_doc==='RUC'?'6':'1',s:{nf:'@'}},{v:b.cli_num_doc,s:{nf:'@'}},b.cli_nombre,
+     {v:0,s:M},{v:ex,s:M},{v:inf,s:M},{v:0,s:M},{v:v,s:M},'PEN',projName(b.proyecto_id),b.lote_texto.replace('VENTA DE ',''),b.anulada?'ANULADA':(b.estado_sunat==='Observada'?'Aceptada con observación':b.estado_sunat),b.anulada?('Anulada: '+(b.anulada_motivo||'')):'']
+     .forEach((v_,j)=>put(sh,r_,j+1,v_,{...st,...(v_&&v_.s?v_.s:{})}))});
+  const tr=6+L.length,tb={font:{b:true},fill:'DDEBF7'};put(sh,tr,9,'TOTAL',tb);[[10,0],[11,t.ex],[12,t.in],[13,0],[14,t.tot]].forEach(([c,v])=>put(sh,tr,c,{v,s:M},{...tb,...M}));
+  await saveBook([sh],'Registro_ventas_'+d+'_'+h+'.xlsx');
+}
+
 /* ---------- importe en letras (como en la boleta de Defontana) ---------- */
 function enLetras(n){
   const U_=['','UNO','DOS','TRES','CUATRO','CINCO','SEIS','SIETE','OCHO','NUEVE','DIEZ','ONCE','DOCE','TRECE','CATORCE','QUINCE','DIECISÉIS','DIECISIETE','DIECIOCHO','DIECINUEVE','VEINTE','VEINTIUNO','VEINTIDÓS','VEINTITRÉS','VEINTICUATRO','VEINTICINCO','VEINTISÉIS','VEINTISIETE','VEINTIOCHO','VEINTINUEVE'];
@@ -856,6 +901,7 @@ document.addEventListener('click',ev=>{
   else if(a==='v-cron-del'){b.outerHTML=`<span class="hint" style="align-self:center">¿Quitar todas las cuotas?</span> <button type="button" class="btn danger" data-act="v-cron-del2" data-id="${id}">Sí, quitar</button>`}
   else if(a==='v-cron-del2')delCron(id);
   else if(a==='v-exp-cob')expCob();
+  else if(a==='v-exp-reg')expReg();
   else if(a==='v-mail')mailBol(id,b);
   else if(a==='v-xml')getXml(id);
   else if(a==='v-retry')retry(id,b);
@@ -883,6 +929,8 @@ document.addEventListener('change',ev=>{
   const t=ev.target,k=t.dataset&&t.dataset.actIn;
   if(k==='vfact'){V.fact=t.value;V.page=1;render();return}
   if(k==='vbf'){V.bf[t.dataset.k]=t.value.trim();V.bpage=1;render();return}
+  if(k==='vrd'||k==='vrh'){const v=t.value;if(v&&v<=hoy()){if(k==='vrd')V.rd=v;else V.rh=v}render();return}
+  if(k==='vrpid'){V.rpid=t.value;render();return}
   if(k==='vcv'){V.cv=t.value;render();return}
   if(k==='vcpid'){V.cpid=t.value;render();return}
   if(k==='vpid'){V.pid=t.value;V.fest='';render();return}
