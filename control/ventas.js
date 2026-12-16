@@ -744,7 +744,7 @@ const loadJs=u=>new Promise((ok,ko)=>{if(document.querySelector('script[src="'+u
 let LOGO=null;
 async function logoData(){
   if(LOGO)return LOGO;
-  try{const bl=await (await fetch('../logo.png')).blob();LOGO=await new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.readAsDataURL(bl)})}catch(e){LOGO=''}
+  try{let rs=await fetch('logo-boleta.png');if(!rs.ok)rs=await fetch('../logo.png');const bl=await rs.blob();LOGO=await new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.readAsDataURL(bl)})}catch(e){LOGO=''}
   return LOGO;
 }
 const dmy=iso=>{const [y,m,d]=iso.split('-');return Number(d)+'-'+Number(m)+'-'+y};
@@ -752,50 +752,53 @@ async function pdfBoleta(id,btn){
   const b=V.bol.find(x=>x.id===id);if(!b)return;
   if(btn){btn.disabled=true}
   try{await loadJs(LIBS.jspdf);await loadJs(LIBS.qr)}catch(e){toast('No se pudo cargar el generador de PDF. Revisa tu conexión.');if(btn)btn.disabled=false;return}
-  const e=V.emp,doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),lg=await logoData();
-  const L=12,R=198,ink=[20,20,20];doc.setTextColor(...ink);doc.setDrawColor(40,40,40);
+  // media hoja A4 (210 × 148 mm): mismo diseño de Defontana, sin el espacio vacío del detalle
+  const e=V.emp,doc=new window.jspdf.jsPDF({unit:'mm',format:[210,148],orientation:'landscape'}),lg=await logoData();
+  const L=10,R=200,ink=[20,20,20];doc.setTextColor(...ink);doc.setDrawColor(30,30,30);
   const T_=(t,x,y,o)=>{o=o||{};doc.setFont('helvetica',o.b?'bold':'normal');doc.setFontSize(o.s||7);doc.text(String(t==null?'':t),x,y,o.a?{align:o.a}:undefined)};
-  // encabezado
-  if(lg)doc.addImage(lg,'PNG',L,9,36,31);
-  T_(e.razon_social,55,15,{b:1,s:7.5});
-  doc.splitTextToSize(e.direccion,70).forEach((ln,i)=>T_(ln,55,19+i*3.2,{s:6.5}));
-  const yy=19+Math.min(3,doc.splitTextToSize(e.direccion,70).length)*3.2;
-  T_('Teléfono: '+e.telefono,55,yy+0.6,{s:6.5});T_('Email: '+e.email,55,yy+3.8,{s:6.5});
-  doc.setLineWidth(0.6);doc.rect(130,9,68,36);
-  T_('R.U.C : '+e.ruc,164,20,{b:1,s:11,a:'center'});T_('Boleta Electrónica',164,29,{s:10,a:'center'});T_('N° '+bolNum(b),164,40,{s:10,a:'center'});
-  doc.setLineWidth(0.3);doc.line(L,49,R,49);
-  // cliente
-  const lab=[['Señor (es)',b.cli_nombre],['Dirección',b.cli_direccion],['Ciudad',b.cli_provincia.toUpperCase()],['Distrito',b.cli_distrito.toUpperCase()],['Vendedor',b.emitido_nombre]];
-  lab.forEach(([l,v],i)=>{T_(l,L,54+i*4,{b:1});T_(doc.splitTextToSize(String(v),92)[0],29,54+i*4)});
-  const der=[[b.cli_tipo_doc==='RUC'?'R.U.C.':'R.U.C. / DNI',b.cli_num_doc],['Moneda de ingreso','SOL'],['Pago','CONTADO'],['Fecha Documento',dmy(b.fecha_emision)],['Fecha Vencimiento',dmy(b.fecha_emision)]];
-  der.forEach(([l,v],i)=>{T_(l,130,54+i*4,{b:1});T_(v,161,54+i*4)});
-  doc.line(L,74,R,74);
-  T_('Documento de Ref.',L,77.5,{b:1,s:6.5});T_('Razón de Ref.',68,77.5,{b:1,s:6.5});T_('Folio de Ref',152,77.5,{b:1,s:6.5});T_('Fecha de Ref.',R,77.5,{b:1,s:6.5,a:'right'});
-  doc.line(L,79.5,R,79.5);
-  // detalle
-  const top=82,bot=210;doc.setLineWidth(0.5);doc.roundedRect(L,top,R-L,bot-top,2,2);doc.line(L,top+8,R,top+8);doc.line(129,top,129,bot);doc.setLineWidth(0.3);
-  [['N°',14],['Código',21],['Detalle',40],['Cant',130.5],['U.M.',139],['V. Unitario',148],['Rec/Desc',166],['Total',181]].forEach(([h,x])=>T_(h,x,top+5.3,{b:1,s:7}));
   const m2=n=>Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-  T_('1',14.5,top+13,{s:6.5});T_(b.prod_codigo,21,top+13,{s:6.5});doc.splitTextToSize(b.prod_descripcion,86).forEach((ln,i)=>T_(ln,40,top+13+i*3.2,{s:6.5}));
-  T_('1',131,top+13,{s:6.5});T_('UN',139.5,top+13,{s:6.5});T_(m2(b.total),162,top+13,{s:6.5,a:'right'});T_('0.00',175,top+13,{s:6.5,a:'right'});T_(m2(b.total),194,top+13,{s:6.5,a:'right'});
-  T_(b.lote_texto,40,top+13+Math.max(1,doc.splitTextToSize(b.prod_descripcion,86).length)*3.2+2,{s:6.5});
-  // importe en letras y comentario
-  doc.setLineWidth(0.5);doc.roundedRect(L,213,113,5.5,1.5,1.5);T_(enLetras(b.total),L+2,216.8,{b:1,s:6.3});
-  doc.roundedRect(L,220,113,18,1.5,1.5);T_('Comentario',L+2,223.5,{b:1,s:6.5});doc.splitTextToSize(b.comentario,108).slice(0,4).forEach((ln,i)=>T_(ln,L+2,226.5+i*2.8,{s:6.3}));
-  T_('Condición de pago : Contado',L,242,{b:1,s:6.3});
-  // totales
-  doc.roundedRect(130,213,68,42,1.5,1.5);
-  [['Recargo/Dscto.','S/ 0.00'],['Afecto','S/ 0.00'],[b.afectacion,'S/ '+m2(b.total)]].forEach(([l,v],i)=>{T_(l,133,218+i*3.2,{b:1,s:7.5});T_(v,195,218+i*3.2,{s:7.5,a:'right'})});
-  T_('Total',133,234,{b:1,s:8});T_('S/ '+m2(b.total),195,234,{s:8,a:'right'});
-  // QR (datos que pide SUNAT en la representación impresa)
-  qrDraw(doc,b,L+2,250,28);
-  T_('Timbre Electrónico',L+16,281,{b:1,s:6,a:'center'});
-  T_('Representación impresa de la Boleta de Venta Electrónica',L,285,{s:5.5});
-  // firma de cancelado
-  doc.roundedRect(130,258,68,25,1.5,1.5);
-  T_('Nombre: ______________________',133,263,{b:1,s:7.5});T_('R.U.C: _________   Fecha: ________',133,267.5,{b:1,s:7.5});T_('Recinto:_______    Firma: ________',133,272,{b:1,s:7.5});T_('Cancelado ____ de _________________ de __________',133,279,{b:1,s:5.8});
-  T_('Página 1 de 1',R,290,{b:1,s:7,a:'right'});
-  if(b.anulada){doc.setTextColor(200,30,30);doc.setFontSize(60);doc.setFont('helvetica','bold');doc.text('ANULADA',105,160,{align:'center',angle:30})}
+  // encabezado: logo, empresa y recuadro del RUC
+  if(lg)doc.addImage(lg,'PNG',L,6,40,24.8);
+  T_(e.razon_social,54,10,{b:1,s:8});
+  const dl=doc.splitTextToSize(e.direccion,72).slice(0,3);dl.forEach((ln,i)=>T_(ln,54,14+i*3.3,{s:7}));
+  const yy=14+dl.length*3.3;T_('Teléfono: '+e.telefono,54,yy+0.4,{s:7});T_('Email: '+e.email,54,yy+3.7,{s:7});
+  doc.setLineWidth(0.7);doc.rect(134,6,66,26);
+  T_('R.U.C : '+e.ruc,167,14,{b:1,s:12,a:'center'});T_('Boleta Electrónica',167,21.5,{s:11,a:'center'});T_('N° '+bolNum(b),167,29,{s:11,a:'center'});
+  // datos del cliente
+  doc.setLineWidth(0.5);doc.line(L,35,R,35);
+  const lab=[['Señor (es)',b.cli_nombre],['Dirección',b.cli_direccion],['Ciudad',String(b.cli_provincia||'').toUpperCase()],['Distrito',String(b.cli_distrito||'').toUpperCase()],['Vendedor',b.emitido_nombre]];
+  lab.forEach(([l,v],i)=>{T_(l,L,39+i*3.6,{b:1,s:7.5});T_(doc.splitTextToSize(String(v||''),100)[0],29,39+i*3.6,{s:7.5})});
+  const der=[[b.cli_tipo_doc==='RUC'?'R.U.C.':'R.U.C. / DNI',b.cli_num_doc],['Moneda de ingreso','SOL'],['Pago','CONTADO'],['Fecha Documento',dmy(b.fecha_emision)],['Fecha Vencimiento',dmy(b.fecha_emision)]];
+  der.forEach(([l,v],i)=>{T_(l,134,39+i*3.6,{b:1,s:7.5});T_(v,165,39+i*3.6,{s:7.5})});
+  doc.line(L,56.5,R,56.5);
+  T_('Documento de Ref.',L,60,{b:1,s:7});T_('Razón de Ref.',70,60,{b:1,s:7});T_('Folio de Ref',152,60,{b:1,s:7});T_('Fecha de Ref.',R-3,60,{b:1,s:7,a:'right'});
+  // detalle (alto según su contenido)
+  doc.setFont('helvetica','normal');doc.setFontSize(7);const desc=doc.splitTextToSize(b.prod_descripcion,88).slice(0,2);
+  const l=V.lot.find(x=>x.id===b.lote_id),extra=[b.lote_texto+(l&&l.area?' · ÁREA '+m2(l.area).replace(/\.00$/,'')+' M²':'')];
+  if(l&&!b.anulada){const pag=Number(l.pagado_previo||0)+V.bol.filter(x=>x.lote_id===l.id&&!x.anulada&&String(x.created_at)<=String(b.created_at)).reduce((a,x)=>a+Number(x.total),0);
+    extra.push('PRECIO DEL LOTE S/ '+m2(l.precio)+' · PAGADO A LA FECHA S/ '+m2(pag),'SALDO POR PAGAR S/ '+m2(Math.max(0,Number(l.precio)-pag)))}
+  const top=63,bot=top+9+5+(desc.length+extra.length)*3.6+3;
+  doc.setLineWidth(0.7);doc.roundedRect(L,top,R-L,bot-top,2,2);doc.line(L,top+8,R,top+8);doc.line(132,top,132,bot);doc.setLineWidth(0.3);
+  [['N°',L+2],['Código',L+9],['Detalle',40],['Cant',134],['U.M.',143],['V. Unitario',152],['Rec/Desc',170],['Total',186]].forEach(([h,x])=>T_(h,x,top+5.4,{b:1,s:8.5}));
+  const y1=top+13;
+  T_('1',L+2.5,y1,{s:7});T_(b.prod_codigo,L+9,y1,{s:7});desc.forEach((ln,i)=>T_(ln,40,y1+i*3.6,{s:7}));
+  extra.forEach((ln,i)=>T_(ln,40,y1+(desc.length+i)*3.6+1,{s:i?6.3:7}));
+  T_('1',135,y1,{s:7});T_('UN',143.5,y1,{s:7});T_(m2(b.total),165,y1,{s:7,a:'right'});T_('0.00',178,y1,{s:7,a:'right'});T_(m2(b.total),R-3,y1,{s:7,a:'right'});
+  // pie: letras y comentario (izq.), totales y cancelado (der.), timbre QR
+  const f0=bot+3;doc.setLineWidth(0.6);
+  doc.roundedRect(L,f0,118,6,1.5,1.5);T_(enLetras(b.total),L+2,f0+4.1,{b:1,s:7});
+  qrDraw(doc,b,L,f0+8,24);T_('Timbre Electrónico',L+12,f0+35,{b:1,s:6,a:'center'});
+  doc.setFont('helvetica','normal');doc.setFontSize(6.8);const com=doc.splitTextToSize(b.comentario,86).slice(0,4);
+  doc.roundedRect(L+28,f0+8,90,6+com.length*3,1.5,1.5);T_('Comentario',L+30,f0+11.5,{b:1,s:7});com.forEach((ln,i)=>T_(ln,L+30,f0+14.8+i*3,{s:6.8}));
+  const yc=f0+8+6+com.length*3+4.5;T_('Condición de pago : Contado',L+28,yc,{b:1,s:6.8});
+  T_('Representación impresa de la Boleta de Venta Electrónica. Consulte su validez en www.sunat.gob.pe',L+28,yc+4,{s:5.8});
+  doc.roundedRect(134,f0,66,19,1.5,1.5);
+  [['Recargo/Dscto.','S/ 0.00'],['Afecto','S/ 0.00'],[b.afectacion==='Inafecto'?'Inafecto':'Exento','S/ '+m2(b.total)]].forEach(([lb,v],i)=>{T_(lb,137,f0+4.8+i*3.5,{b:1,s:8.5});T_(v,R-3,f0+4.8+i*3.5,{s:8.5,a:'right'})});
+  T_('Total',137,f0+16.3,{b:1,s:10});T_('S/ '+m2(b.total),R-3,f0+16.3,{b:1,s:10,a:'right'});
+  const fz=f0+21;doc.roundedRect(134,fz,66,19,1.5,1.5);
+  T_('Nombre: _________________________',137,fz+4.3,{b:1,s:8});T_('R.U.C: _________   Fecha: _________',137,fz+8.4,{b:1,s:8});T_('Recinto:_______     Firma: _________',137,fz+12.5,{b:1,s:8});T_('Cancelado ____ de _________________ de __________',137,fz+17,{b:1,s:6});
+  T_('Página 1 de 1',R,fz+23.5,{b:1,s:7,a:'right'});
+  if(b.anulada){doc.setTextColor(200,30,30);doc.setFontSize(54);doc.setFont('helvetica','bold');doc.text('ANULADA',105,95,{align:'center',angle:20})}
   doc.save(bolNum(b)+'.pdf');
   if(btn)btn.disabled=false;
 }
@@ -814,7 +817,7 @@ async function pdfTicket(id,btn){
       const ls=doc.splitTextToSize(String(t),W-2*M);ls.forEach(l=>{if(draw)doc.text(l,o.a==='l'?M:o.a==='r'?W-M:CX,y,{align:o.a==='l'?'left':o.a==='r'?'right':'center'});y+=(o.s||7.5)*0.42})};
     const hr=()=>{if(draw){doc.setLineDashPattern([0.8,0.6],0);doc.line(M,y-1.5,W-M,y-1.5)}y+=2};
     const kv=(k,v)=>{doc.setFontSize(7.5);doc.setFont('helvetica','bold');if(draw)doc.text(k,M,y);doc.setFont('helvetica','normal');const ls=doc.splitTextToSize(String(v),W-2*M-24);ls.forEach(l=>{if(draw)doc.text(l,M+24,y);y+=3.2})};
-    if(lg){if(draw)doc.addImage(lg,'PNG',CX-12,y,24,21);y+=23}
+    if(lg){if(draw)doc.addImage(lg,'PNG',CX-17,y,34,21.1);y+=23}
     T_(e.razon_social,{b:1,s:9});T_('R.U.C. '+e.ruc,{b:1});T_(e.direccion,{s:6.5});T_('Tel. '+e.telefono+' · '+e.email,{s:6.5});y+=1;hr();
     T_('BOLETA DE VENTA ELECTRÓNICA',{b:1,s:8.5});T_(bolNum(b),{b:1,s:9});y+=1;hr();
     kv('Fecha',dmy(b.fecha_emision));kv(b.cli_tipo_doc==='RUC'?'RUC':'DNI',b.cli_num_doc);kv('Cliente',b.cli_nombre);kv('Dirección',b.cli_direccion+', '+b.cli_distrito);kv('Vendedor',b.emitido_nombre);kv('Pago','CONTADO · SOL');hr();
