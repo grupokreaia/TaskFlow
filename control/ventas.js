@@ -126,11 +126,37 @@ function openCli(id,pre){
    fld('v-cnom',req('Apellidos y nombres del cónyuge'),`<input id="v-cnom" value="${esc(c.conyuge_nombre||'')}" autocomplete="off" style="text-transform:uppercase">`)+
    fld('v-cdni',req('DNI del cónyuge'),`<input id="v-cdni" inputmode="numeric" maxlength="8" value="${esc(c.conyuge_dni||'')}" autocomplete="off">`)+
    `</div></div>`+
+   cliLotFields(id)+
    (id?fld('v-act',req('Estado'),`<select id="v-act"><option value="1" ${c.activo?'selected':''}>Activo</option><option value="0" ${!c.activo?'selected':''}>Inactivo</option></select>`,'Un cliente inactivo no aparece al emitir boletas, pero conserva su historial.'):'');
   const del=id&&isAdmin()?`<button type="button" class="btn danger" data-act="v-del-cli" data-id="${id}">Eliminar</button>`:'';
   openModal(id?'Editar cliente':'Nuevo cliente',`<p class="hint full" style="grid-column:1/-1;margin:0">Todos los campos marcados con <span class="req" style="color:var(--bad)">*</span> son obligatorios.</p>`+body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`,del);
   const f=$('#mf');f.dataset.kind='vc';f.dataset.id=id||'';f.dataset.pend=pre&&pre._pend!=null?pre._pend:'';f.dataset.back=pre&&pre._back||'';
   cliSync();
+}
+/* vínculo cliente–lote: se elige proyecto y lote en la ficha del cliente */
+function cliLotFields(id){
+  const mine=id?V.lot.filter(l=>l.cliente_id===id):[];
+  const list=mine.length?`<div class="fld full" style="grid-column:1/-1"><label>Lotes vinculados</label><div>${mine.map(l=>{const nb=V.bol.some(b=>b.lote_id===l.id&&!b.anulada);
+    return `<div class="small" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0">${esc(projName(l.proyecto_id))} · ${esc(loteTxt(l))} · ${estPill(l.estado)}${nb?'':` <button type="button" class="btn sm" data-act="v-unlink" data-id="${l.id}">Quitar</button>`}</div>`}).join('')}</div></div>`:'';
+  const ps=S.proyectos.filter(p=>ldet(p).length).slice().sort((a,b)=>cmpTxt(a.nombre,b.nombre));
+  const lab=t=>mine.length?t+' (opcional, para agregar otro lote)':req(t);
+  return list+`<div class="full" style="grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px"><b>${mine.length?'Agregar otro lote':'Lote que compra'}</b></div>`+
+   fld('v-proy',lab('Proyecto'),`<select id="v-proy"><option value="">Elige el proyecto</option>${ps.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select>`)+
+   fld('v-lote',lab('Lote'),`<select id="v-lote" disabled>${cliLotOpts('')}</select>`,'Solo aparecen los lotes libres. Si un lote sale «sin datos», complétale área y precio en «Lotes y clientes».');
+}
+function cliLotOpts(pid){
+  if(!pid)return '<option value="">Primero elige el proyecto</option>';
+  const L=lotesDe(pid).filter(x=>!x.v||x.v.estado==='Disponible');
+  if(!L.length)return '<option value="">No hay lotes libres en este proyecto</option>';
+  return '<option value="">Elige el lote</option>'+L.map(x=>`<option value="${x.v?x.v.id:''}" ${x.v?'':'disabled'}>${esc((x.z?zLbl(x.t,x.z)+' · ':'')+'Lote '+x.l)}${x.v?'':' (sin datos)'}</option>`).join('');
+}
+async function unlinkLot(lid,b){
+  const l=V.lot.find(x=>x.id===lid);if(!l)return;
+  if(V.bol.some(x=>x.lote_id===lid&&!x.anulada)){toast('El lote ya tiene boletas: no se puede quitar.');return}
+  b.disabled=true;
+  const r=await sb.from('vb_lotes').update({estado:'Disponible',cliente_id:null,pagado_previo:0}).eq('id',lid).select().single();
+  if(r.error){b.disabled=false;toast(dbErr(r.error));return}
+  const i=V.lot.findIndex(x=>x.id===lid);V.lot[i]=r.data;b.closest('div').remove();toast('Lote liberado');render();
 }
 /* ajusta el formulario según el tipo de documento y el cónyuge */
 function cliSync(){
@@ -171,6 +197,9 @@ async function saveCli(){
       if(cnom.length<3){setErr('v-cnom','Escribe los apellidos y nombres del cónyuge.');ok=false}
       if(!/^\d{8}$/.test(cdni)){setErr('v-cdni','Escribe un DNI de 8 dígitos.');ok=false}else if(cdni===doc){setErr('v-cdni','El DNI del cónyuge no puede ser el mismo del cliente.');ok=false}}
   }
+  const hasLot=id&&V.lot.some(l=>l.cliente_id===id),lpid=gv('v-proy'),lid=gv('v-lote');
+  if(!hasLot&&!lpid){setErr('v-proy','Elige el proyecto del lote que compra.');ok=false}
+  if((!hasLot||lpid)&&!lid){setErr('v-lote',lpid?'Elige el lote.':'Primero elige el proyecto.');ok=false}
   if(!ok){const e=f.querySelector('.err:not(:empty)');if(e)e.scrollIntoView({block:'center',behavior:'smooth'});return}
   const data={tipo_doc:ty,num_doc:doc,nombres:nom,direccion:dir,departamento:gv('v-dep'),provincia:gv('v-prov'),distrito:gv('v-dist'),telefono:tel,email:mail,
     tiene_conyuge:ty==='RUC'?false:cony,conyuge_nombre:cony?cnom:null,conyuge_dni:cony?cdni:null,activo:id?gv('v-act')==='1':true};
@@ -178,6 +207,10 @@ async function saveCli(){
   const r=id?await sb.from('vb_clientes').update(data).eq('id',id).select().single():await sb.from('vb_clientes').insert(data).select().single();
   if(r.error){btn.disabled=false;btn.textContent='Guardar';const m=dbErr(r.error);if(r.error.code==='23505')setErr('v-doc',m);toast(m);return}
   const k=V.cli.findIndex(x=>x.id===r.data.id);if(k>=0)V.cli[k]=r.data;else V.cli.push(r.data);
+  if(lid){const u=await sb.from('vb_lotes').update({cliente_id:r.data.id,estado:'Separado'}).eq('id',lid).is('cliente_id',null).select();
+    const ud=u.data?[].concat(u.data):[];
+    if(u.error||!ud.length){toast(u.error?dbErr(u.error):'El lote ya fue tomado por otro cliente. Elige otro.');f.dataset.id=r.data.id;btn.disabled=false;btn.textContent='Guardar';setErr('v-lote','Ese lote ya no está libre.');await loadAll();return}
+    const i=V.lot.findIndex(x=>x.id===lid);V.lot[i]=ud[0]}
   if(f.dataset.pend!==''){V.pend.splice(Number(f.dataset.pend),1);lsSet('vb_imp_pend',V.pend)}
   const back=f.dataset.back==='ve';closeModal();toast(id?'Cliente actualizado':'Cliente agregado');render();
   if(back&&V.draft){V.draft.cli=cliOpt(r.data);openEmit(V.draft)}
@@ -910,6 +943,7 @@ document.addEventListener('click',ev=>{
   else if(a==='v-pend-del'){V.pend.splice(Number(id),1);lsSet('vb_imp_pend',V.pend);render()}
   else if(a==='v-del-cli'){b.outerHTML=`<span class="hint" style="align-self:center">¿Eliminar de forma definitiva?</span> <button type="button" class="btn danger" data-act="v-del-yes" data-id="${id}">Sí, eliminar</button>`}
   else if(a==='v-del-yes')delCli(id);
+  else if(a==='v-unlink')unlinkLot(id,b);
   else if(a==='v-go-proy')C.setRoute('proyectos','proyectos');
   else if(a==='v-go-lyc'){C.closeModal();C.setRoute('proyectos','venta')}
   else if(a==='v-cfg-proy')openProy(id);
@@ -970,6 +1004,7 @@ document.addEventListener('change',ev=>{
   if(f.dataset.kind==='ve')emitSync(t.id==='ve-proy'||t.id==='ve-cli'?t.id:'');
   if(t.id==='v-dep'||t.id==='v-prov')cliCascade(t.id);
   if(t.id==='v-cony')cliSync();
+  if(t.id==='v-proy'){const s_=$('#v-lote');s_.innerHTML=cliLotOpts(t.value);s_.disabled=!t.value}
   const e=$('#e-'+t.id);if(e&&e.textContent)e.textContent='';
 });
 
