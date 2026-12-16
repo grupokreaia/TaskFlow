@@ -22,7 +22,8 @@ document.head.appendChild(st);
 
 /* ---------- estado ---------- */
 const V=S.v={tab:'boletas',cli:[],proy:[],lot:[],emp:null,bol:[],abo:[],draft:null,bf:{},bpage:1,cuo:[],cv:'lote',cq:'',cpid:'',rd:'',rh:'',rpid:'',ready:false,err:'',fq:'',fact:'activos',page:1,pend:lsGet('vb_imp_pend',[]),pid:'',fest:''};
-const VTABS=[['boletas','Boletas'],['cobranza','Cobranza'],['clientes','Clientes'],['proyectos','Proyectos y lotes'],['resumen','Resumen']];
+const VTABS=[['boletas','Boletas'],['cobranza','Cobranza'],['resumen','Resumen']];
+/* Clientes y el vínculo cliente–lote viven en Control › Proyectos y lotes (pestañas «Clientes» y «Lotes y clientes»). */
 const LOCALES=['HUARAL','SEDE PRINCIPAL','TARAPOTO','YUNGAY'];
 const ESTADOS=['Disponible','Separado','Vendido'];
 const PAGE=50;
@@ -44,7 +45,7 @@ async function loadAll(){
   V.cli=a.data||[];V.proy=b.data||[];V.lot=c.data||[];V.emp=d.data||null;V.bol=f.data||[];V.abo=g.data||[];V.cuo=h.data||[];V.env=k.error?[]:(k.data||[]);V.err='';V.ready=true;render();
 }
 const loadCli=loadAll;
-function start(){loadAll();sb.rpc('vb_avisar_cuotas').then(()=>{},()=>{});window.addEventListener('focus',()=>{if(S.mod==='ventas')loadCli()})}
+function start(){loadAll();sb.rpc('vb_avisar_cuotas').then(()=>{},()=>{});window.addEventListener('focus',()=>{if(S.mod==='ventas'||(S.mod==='proyectos'&&(S.tab==='clientes'||S.tab==='venta')))loadCli()})}
 const cliBy=id=>V.cli.find(c=>c.id===id);
 const cliDoc=d=>V.cli.find(c=>c.num_doc===String(d||'').trim());
 /* nombre sugerido desde el Kardex (clientes que ya recibieron regalos) */
@@ -56,11 +57,18 @@ function view(){
   if(!V.ready)body='<div class="empty"><b>Cargando datos…</b></div>';
   else if(V.err)body=`<div class="note warn">${esc(V.err)}</div>`;
   else body=tabBody();
-  return `<div class="head"><div><h1>Ventas y boletas</h1><p>Clientes, boletas electrónicas, cobranza y resumen de ventas de lotes</p></div>
-   <div class="actions">${V.tab==='boletas'?`${isAdmin()?'<button class="btn" data-act="v-emp">Datos de la empresa</button>':''}<button class="btn primary" data-act="v-emit">Nueva boleta</button>`:''}${V.tab==='proyectos'?`<button class="btn" data-act="v-exp-lot">Exportar a Excel</button>`:''}${V.tab==='clientes'?`<button class="btn" data-act="v-imp">Importar desde Defontana</button><button class="btn" data-act="v-exp-cli">Exportar a Excel</button><button class="btn primary" data-act="v-new-cli">Nuevo cliente</button>`:''}</div></div>
+  return `<div class="head"><div><h1>Ventas y boletas</h1><p>Boletas electrónicas, cobranza y resumen de ventas de lotes. Los clientes y sus lotes se registran en «Proyectos y lotes».</p></div>
+   <div class="actions">${V.tab==='boletas'?`${isAdmin()?'<button class="btn" data-act="v-emp">Datos de la empresa</button>':''}<button class="btn primary" data-act="v-emit">Nueva boleta</button>`:''}</div></div>
   <div class="tabs" role="tablist">${VTABS.map(([id,n])=>`<button class="tab" role="tab" aria-selected="${V.tab===id}" data-act="v-tab" data-id="${id}">${n}</button>`).join('')}</div>${body}`;
 }
-function tabBody(){if(V.tab==='boletas')return vBoletas();if(V.tab==='cobranza')return vCobranza();if(V.tab==='resumen')return vResumen();if(V.tab==='clientes')return vClientes();if(V.tab==='proyectos')return vProyectos();return ''}
+function tabBody(){if(!VTABS.some(t=>t[0]===V.tab))V.tab='boletas';if(V.tab==='boletas')return vBoletas();if(V.tab==='cobranza')return vCobranza();if(V.tab==='resumen')return vResumen();if(V.tab==='clientes')return vClientes();if(V.tab==='proyectos')return vProyectos();return ''}
+/* pestañas que se muestran dentro de Proyectos y lotes */
+function tab(id){
+  if(!V.ready)return '<div class="empty"><b>Cargando datos…</b></div>';
+  if(V.err)return `<div class="note warn">${esc(V.err)}</div>`;
+  const acts=id==='clientes'?`<button class="btn" data-act="v-imp">Importar desde Defontana</button><button class="btn" data-act="v-exp-cli">Exportar a Excel</button><button class="btn primary" data-act="v-new-cli">Nuevo cliente</button>`:`<button class="btn" data-act="v-exp-lot">Exportar a Excel</button>`;
+  return `<div class="actions" style="justify-content:flex-end;margin:0 0 12px">${acts}</div>${id==='clientes'?vClientes():vProyectos()}`;
+}
 function count(){return V.pend.length+V.cuo.filter(q=>cuotaEst(q)==='Vencida').length}
 
 /* ---------- Pieza 1: clientes ---------- */
@@ -207,7 +215,7 @@ function lotesDe(pid){
 }
 function vProyectos(){
   if(!S.ready.proyectos)return '<div class="empty"><b>Cargando proyectos…</b></div>';
-  if(!S.proyectos.length)return `<div class="empty"><b>Aún no hay proyectos en Control</b><span>Los proyectos y su lista de lotes se registran una sola vez en «Proyectos y lotes». Aquí se completan los datos de venta.</span><button class="btn primary" data-act="v-go-proy">Ir a Proyectos y lotes</button></div>`;
+  if(!S.proyectos.length)return `<div class="empty"><b>Aún no hay proyectos en Control</b><span>Primero registra el proyecto y su lista de lotes en la pestaña «Proyectos». Aquí se completan los datos de venta y el cliente de cada lote.</span><button class="btn primary" data-act="v-go-proy">Ir a la pestaña Proyectos</button></div>`;
   const ps=S.proyectos.slice().sort((a,b)=>cmpTxt(a.nombre,b.nombre));
   if(!V.pid||!ps.some(p=>p.id===V.pid))V.pid=(ps.find(p=>ldet(p).length)||ps[0]).id;
   const rows=ps.map(p=>{const vp=vpOf(p.id),L=lotesDe(p.id),c={Disponible:0,Separado:0,Vendido:0};let sin=0;L.forEach(x=>x.v?c[x.v.estado]++:sin++);
@@ -225,7 +233,7 @@ function vLotes(pid){
   const head=`<div class="toolbar"><div class="grp"><select class="cell-in" style="width:auto;max-width:100%;text-align:left" data-act-in="vpid" aria-label="Proyecto">${popts}</select>
     <select class="cell-in" style="width:auto;text-align:left" data-act-in="vfest" aria-label="Estado del lote"><option value="">Todos los estados</option>${[...ESTADOS,'Sin datos'].map(e=>`<option ${V.fest===e?'selected':''}>${e}</option>`).join('')}</select></div>
     <div class="grp">${L.some(x=>!x.v)?`<button class="btn" data-act="v-lot-bulk" data-id="${pid}">Completar lotes sin datos</button>`:''}</div></div>`;
-  if(!L.length)return `<div class="card"><h2>Lotes · ${esc(p.nombre)}</h2><div class="empty"><b>Este proyecto aún no tiene su lista de lotes</b><span>Regístrala en «Proyectos y lotes» (botón «Registrar lotes» del proyecto).</span><button class="btn primary" data-act="v-go-proy">Ir a Proyectos y lotes</button></div></div>`;
+  if(!L.length)return `<div class="card"><h2>Lotes · ${esc(p.nombre)}</h2><div class="empty"><b>Este proyecto aún no tiene su lista de lotes</b><span>Regístrala en la pestaña «Proyectos» (botón «Registrar lotes» del proyecto).</span><button class="btn primary" data-act="v-go-proy">Ir a la pestaña Proyectos</button></div></div>`;
   const list=L.filter(x=>!V.fest||(V.fest==='Sin datos'?!x.v:x.v&&x.v.estado===V.fest));
   const rows=list.map(x=>{const v=x.v,cl=v&&v.cliente_id&&cliBy(v.cliente_id);
     const warn=x.escritura&&(!v||v.estado!=='Vendido')?' <span class="pill a" title="Este lote tiene escritura registrada en Control">Con escritura</span>':x.escritura?' <span class="pill b">Con escritura</span>':'';
@@ -397,23 +405,24 @@ async function saveEmp(){
 }
 /* formulario de emisión: solo lo que cambia en cada boleta */
 function lotesVenta(pid,cid){
-  return V.lot.filter(l=>l.proyecto_id===pid&&l.estado!=='Vendido'&&(l.estado==='Disponible'||l.cliente_id===cid)).sort((a,b)=>cmpTxt(a.manzana,b.manzana)||cmpTxt(a.numero,b.numero));
+  return V.lot.filter(l=>l.proyecto_id===pid&&l.estado!=='Vendido'&&cid&&l.cliente_id===cid).sort((a,b)=>cmpTxt(a.manzana,b.manzana)||cmpTxt(a.numero,b.numero));
 }
 function lotOpts(pid,cid,sel){
+  if(!cid)return '<option value="">Primero elige el cliente</option>';
   if(!pid)return '<option value="">Primero elige el proyecto</option>';
-  const L=lotesVenta(pid,cid);if(!L.length)return '<option value="">No hay lotes disponibles para este cliente</option>';
+  const L=lotesVenta(pid,cid);if(!L.length)return '<option value="">Este cliente no tiene lotes vinculados en este proyecto</option>';
   const mine=L.filter(l=>l.cliente_id===cid);if(!sel&&mine.length===1)sel=mine[0].id;
-  return '<option value="">Elige el lote</option>'+L.map(l=>`<option value="${l.id}" ${l.id===sel?'selected':''}>${esc(loteTxt(l))} · ${l.cliente_id===cid?'separado para este cliente':'disponible'}</option>`).join('');
+  return '<option value="">Elige el lote</option>'+L.map(l=>`<option value="${l.id}" ${l.id===sel?'selected':''}>${esc(loteTxt(l))} · ${esc(l.estado)}</option>`).join('');
 }
 function openEmit(d){
   if(!V.emp){toast(isAdmin()?'Primero completa los datos de la empresa.':'Falta que el administrador complete los datos de la empresa.');return}
   d=d||{};const h=hoy();
   const act=V.proy.filter(p=>p.activo&&S.proyectos.some(x=>x.id===p.proyecto_id));
-  if(!act.length){toast('Primero configura un proyecto para la venta (pestaña Proyectos y lotes).');return}
+  if(!act.length){toast('Primero configura un proyecto para la venta (Proyectos y lotes › Lotes y clientes).');return}
   const c=cliFromTxt(d.cli);
   const dl=V.cli.filter(x=>x.activo).sort((a,b)=>cmpTxt(a.nombres,b.nombres)).map(x=>`<option value="${esc(cliOpt(x))}">`).join('');
   const po='<option value="">Elige el proyecto</option>'+act.map(p=>`<option value="${p.proyecto_id}" ${d.pid===p.proyecto_id?'selected':''}>${esc(projName(p.proyecto_id))} (${esc(p.codigo)})</option>`).join('');
-  const body=fld('ve-cli',req('Cliente'),`<input id="ve-cli" list="ve-dl" value="${esc(d.cli||'')}" placeholder="Escribe DNI o nombre" autocomplete="off"><datalist id="ve-dl">${dl}</datalist>`,'<span id="h-ve-cli"></span> <button type="button" class="btn sm" data-act="v-ve-newcli">Crear cliente nuevo</button>',true)+
+  const body=fld('ve-cli',req('Cliente'),`<input id="ve-cli" list="ve-dl" value="${esc(d.cli||'')}" placeholder="Escribe DNI o nombre" autocomplete="off"><datalist id="ve-dl">${dl}</datalist>`,'<span id="h-ve-cli"></span> <span class="small">Solo aparecen los lotes vinculados al cliente en Proyectos y lotes › Lotes y clientes.</span> <button type="button" class="btn sm" data-act="v-go-lyc">Vincular cliente y lote</button>',true)+
    fld('ve-proy',req('Proyecto'),`<select id="ve-proy">${po}</select>`)+
    fld('ve-lot',req('Lote'),`<select id="ve-lot">${lotOpts(d.pid,c&&c.id,d.lot)}</select>`)+
    fld('ve-monto',req('Monto del abono (S/)'),`<input id="ve-monto" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(d.monto||'')}">`,'<span id="h-ve-monto"></span>')+
@@ -895,6 +904,7 @@ document.addEventListener('click',ev=>{
   else if(a==='v-del-cli'){b.outerHTML=`<span class="hint" style="align-self:center">¿Eliminar de forma definitiva?</span> <button type="button" class="btn danger" data-act="v-del-yes" data-id="${id}">Sí, eliminar</button>`}
   else if(a==='v-del-yes')delCli(id);
   else if(a==='v-go-proy')C.setRoute('proyectos','proyectos');
+  else if(a==='v-go-lyc'){C.closeModal();C.setRoute('proyectos','venta')}
   else if(a==='v-cfg-proy')openProy(id);
   else if(a==='v-sel-proy'){V.pid=id;V.fest='';render();setTimeout(()=>{const h=[...document.querySelectorAll('#main .card h2')].pop();if(h)h.scrollIntoView({behavior:'smooth',block:'start'})},0)}
   else if(a==='v-edit-lot')openLot(id);
@@ -956,6 +966,8 @@ document.addEventListener('change',ev=>{
   const e=$('#e-'+t.id);if(e&&e.textContent)e.textContent='';
 });
 
-window.VB={view,count,start};
+/* {documento: nombre} de los clientes activos, para que otros apartados (Kardex, Banco) completen el nombre */
+function clientes(){const o={};V.cli.forEach(c=>{if(c.activo)o[c.num_doc]=c.nombres});return o}
+window.VB={view,tab,count,start,clientes};
 render();
 })();
