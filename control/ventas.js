@@ -966,6 +966,8 @@ document.addEventListener('change',ev=>{
   const e=$('#e-'+t.id);if(e&&e.textContent)e.textContent='';
 });
 
-window.VB={view,tab,count,start};
+/* {documento: nombre} de los clientes activos, para que otros apartados (Kardex, Banco) completen el nombre */
+function clientes(){const o={};V.cli.forEach(c=>{if(c.activo)o[c.num_doc]=c.nombres});return o}
+window.VB={view,tab,count,start,clientes};
 render();
 })();

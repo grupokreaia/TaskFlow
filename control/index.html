@@ -924,7 +924,7 @@ function openMovK(tipo,id){
   const knownProj=m.proyectoId&&S.C.projById[m.proyectoId];
   const otro=!ent&&m.proyecto&&!knownProj;
   const proyOpts='<option value="">Elige un proyecto</option>'+S.proyectos.map(p=>`<option value="${p.id}" ${m.proyectoId===p.id?'selected':''}>${esc(p.nombre)}</option>`).join('')+`<option value="__otro" ${otro?'selected':''}>Otro (escribir)</option>`;
-  const dni=Object.keys(KC.clientes).map(d=>`<option value="${esc(d)}">${esc(KC.clientes[d])}</option>`).join('');
+  const KCL=cliReg(KC.clientes);const dni=Object.keys(KCL).map(d=>`<option value="${esc(d)}">${esc(KCL[d])}</option>`).join('');
   const body=
    fld('m-fecha','Fecha',`<input id="m-fecha" type="date" value="${esc(m.fecha||'')}">`)+
    fld('m-prod','Producto',`<select id="m-prod">${popts}</select>`)+
@@ -980,12 +980,14 @@ function updatePreviewK(){
   }
   box.innerHTML=h;
 }
+/* clientes: primero el registro de Proyectos y lotes › Clientes, luego los ya usados en el apartado */
+function cliReg(usados){return Object.assign({},usados||{},window.VB&&VB.clientes?VB.clientes():{})}
 function kInput(ev){
   const t=ev.target;
   if(t.id==='m-dni'){
     const v=t.value.trim(),h=$('#h-dni'),ty=validDoc(v);
     if(h)h.textContent=!v?'':ty?('Documento válido: '+ty):((v.length===8||v.length===11)?'El número no es válido.':'Escribe 8 dígitos (DNI) u 11 (RUC).');
-    if(ty&&!gv('m-cli')&&S.KC.clientes[v])$('#m-cli').value=S.KC.clientes[v];
+    const nm=ty&&cliReg(S.KC.clientes)[v];if(nm&&!gv('m-cli'))$('#m-cli').value=nm;
   }
   updatePreviewK();
 }
@@ -1622,7 +1624,7 @@ function openMovB(id){
   const m=prev||{fecha:hoy(),tipoOp:'ABONO TRANSFERENCIAS',dir:'I',docTipo:''};
   const liIni=prev?itfOf(prev):null;
   const itfIni=liIni?String(liIni.monto):'',itfAuto=!prev?'1':(liIni&&prev&&Math.abs((num(liIni.monto)||0)-itfCalc(num(prev.monto)||0))<0.005?'1':'0');
-  const terc=Object.keys(BC.terc).map(d=>`<option value="${esc(d)}">${esc(BC.terc[d])}</option>`).join('');
+  const TRC=cliReg(BC.terc);const terc=Object.keys(TRC).map(d=>`<option value="${esc(d)}">${esc(TRC[d])}</option>`).join('');
   const body=
    fld('bm-fecha','Fecha de operación',`<input id="bm-fecha" type="date" value="${esc(m.fecha||'')}">`,'',false,'Día en que el banco hizo la operación, tal como aparece en el estado de cuenta. No es la fecha en que la registras.')+
    fld('bm-op','Tipo de operación',`<select id="bm-op">${BOPS.map(([o])=>`<option ${m.tipoOp===o?'selected':''}>${o}</option>`).join('')}</select>`,'',false,'Clase de movimiento del banco: transferencia, pago, comisión, ITF, etc. Al elegirla, el sistema propone si es ingreso o egreso.')+
@@ -1664,7 +1666,7 @@ function bInput(ev){
   if(t.id==='bm-itf')t.dataset.auto='0';
   if(t.id==='bm-tdoc'){const v=t.value.trim(),h=$('#h-tdoc'),ty=validDoc(v);
     if(h)h.textContent=!v?'':ty?'Documento válido: '+ty:((v.length===8||v.length===11)?'El número no es válido.':'Escribe 8 dígitos (DNI) u 11 (RUC).');
-    if(ty&&!gv('bm-tnom')&&S.BC.terc[v])$('#bm-tnom').value=S.BC.terc[v]}
+    const nm=ty&&cliReg(S.BC.terc)[v];if(nm&&!gv('bm-tnom'))$('#bm-tnom').value=nm}
   updatePreviewB();
 }
 function bChange(ev){
