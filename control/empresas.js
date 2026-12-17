@@ -53,6 +53,8 @@ async function propagar(e){
     if(d.empresa===e.nombre&&d.ruc===e.ruc)continue;
     await Store.update(coll,id,{...d,empresa:e.nombre,ruc:e.ruc});
   }catch(er){}}
+  try{const r=await C.sb.from('ctl_docs').select('id,data').eq('collection','ban_config').limit(500);
+    for(const row of r.data||[]){const d=row.data;if(d&&d.empresaId===e.id&&(d.empresa!==e.nombre||d.ruc!==e.ruc))await Store.update('ban_config',row.id,{...d,empresa:e.nombre,ruc:e.ruc})}}catch(er){}
   if(window.EMP.onChange)window.EMP.onChange(e);
 }
 function count(){return E.ready&&!E.err&&!activas().length?1:0}

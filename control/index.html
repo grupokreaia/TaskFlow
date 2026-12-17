@@ -1695,8 +1695,7 @@ function openSettingsB(nuevo){
   const c=nuevo?{...BDEF,banco:''}:S.b.cfg;
   openModal(nuevo?'Nueva cuenta o sede':'Ajustes de la cuenta',
    fld('bc-nom','Nombre de la cuenta o sede',`<input id="bc-nom" value="${esc(c.nombre||'')}" placeholder="Ej.: BBVA Lima, Tarapoto" autocomplete="off">`,'Con este nombre aparece en la lista de cuentas y en el archivo.',true)+
-   fld('bc-emp','Empresa',`<input id="bc-emp" value="${esc(c.empresa||'')}" autocomplete="off">`)+
-   fld('bc-ruc','RUC',`<input id="bc-ruc" inputmode="numeric" value="${esc(c.ruc||'')}" autocomplete="off">`)+
+   (window.EMP?EMP.field('bc',c):'')+
    fld('bc-banco','Banco',`<input id="bc-banco" value="${esc(c.banco||'')}" autocomplete="off">`)+
    fld('bc-cta','N.° de cuenta',`<input id="bc-cta" value="${esc(c.cuenta||'')}" autocomplete="off">`)+
    fld('bc-mon','Moneda',`<select id="bc-mon"><option value="PEN" ${c.moneda!=='USD'?'selected':''}>Soles (S/)</option><option value="USD" ${c.moneda==='USD'?'selected':''}>Dólares (US$)</option></select>`)+
@@ -1710,9 +1709,9 @@ function openSettingsB(nuevo){
 }
 function saveSettingsB(){
   clearErrs();let ok=true;const f=$('#mf'),id=f.dataset.id,nuevo=!!f.dataset.nuevo;
-  const ruc=gv('bc-ruc'),si=num(gv('bc-si')),cj=num(gv('bc-caja')),p=num(gv('bc-itf')),u=num(gv('bc-umb'));
+  const em=window.EMP?EMP.pick('bc'):null,si=num(gv('bc-si')),cj=num(gv('bc-caja')),p=num(gv('bc-itf')),u=num(gv('bc-umb'));
   if(!gv('bc-nom')&&!gv('bc-banco')){setErr('bc-nom','Ponle un nombre para reconocerla (por ejemplo, la sede).');ok=false}
-  if(ruc&&validDoc(ruc)!=='RUC'){setErr('bc-ruc','El RUC no es válido (11 dígitos).');ok=false}
+  if(!em)ok=false;
   if(si==null){setErr('bc-si','Escribe el saldo inicial (0 si empieza en cero).');ok=false}
   if(cj==null){setErr('bc-caja','Escribe el saldo de caja chica (0 si empieza en cero).');ok=false}
   if(p==null||p<0){setErr('bc-itf','Escribe un porcentaje válido.');ok=false}
@@ -1720,7 +1719,7 @@ function saveSettingsB(){
   if(!ok)return;
   const cur=nuevo?{}:(S.b.list.find(x=>x.id===id)||{}),{id:_i,...rest}=cur;
   persist(async()=>{
-    await Store.set(BCOLS.cfg,id,{...BDEF,...rest,nombre:gv('bc-nom'),empresa:gv('bc-emp'),ruc,banco:gv('bc-banco'),cuenta:gv('bc-cta'),moneda:gv('bc-mon'),fechaInicial:gv('bc-fi'),saldoInicial:si,cajaSaldo:cj,itfPct:p,itfUmbral:u});
+    await Store.set(BCOLS.cfg,id,{...BDEF,...rest,nombre:gv('bc-nom'),...em,banco:gv('bc-banco'),cuenta:gv('bc-cta'),moneda:gv('bc-mon'),fechaInicial:gv('bc-fi'),saldoInicial:si,cajaSaldo:cj,itfPct:p,itfUmbral:u});
     if(nuevo){S.b.cta=id;S.b.fmes='';S.b.tab='resumen';render()}
   },nuevo?'Cuenta creada':'Ajustes guardados');
 }
