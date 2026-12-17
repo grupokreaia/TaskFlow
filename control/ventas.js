@@ -409,25 +409,30 @@ function bolFilter(){
 /* datos de la empresa (solo administrador) */
 function openEmp(){
   if(!isAdmin())return;const e=V.emp||{serie:'B002',afectacion:'Inafecto'};const usada=V.bol.some(b=>b.serie===e.serie);
-  const body=fld('vx-ruc',req('RUC'),`<input id="vx-ruc" inputmode="numeric" maxlength="11" value="${esc(e.ruc||'')}">`)+
-   fld('vx-rs',req('Razón social'),`<input id="vx-rs" value="${esc(e.razon_social||'')}" style="text-transform:uppercase">`)+
-   fld('vx-dir',req('Dirección fiscal'),`<input id="vx-dir" value="${esc(e.direccion||'')}" style="text-transform:uppercase">`,'Como figura en la ficha RUC.',true)+
-   fld('vx-tel',req('Teléfono'),`<input id="vx-tel" inputmode="numeric" maxlength="9" value="${esc(e.telefono||'')}">`)+
-   fld('vx-mail',req('Email'),`<input id="vx-mail" type="email" value="${esc(e.email||'')}">`)+
+  const body=(window.EMP?EMP.field('vx',{ruc:e.ruc}):'')+`<div class="full" id="vx-det" style="grid-column:1/-1">${empDet()}</div>`+
    fld('vx-serie',req('Serie de boletas'),`<input id="vx-serie" maxlength="4" value="${esc(e.serie||'')}" style="text-transform:uppercase" ${usada?'readonly':''}>`,usada?'Ya hay boletas con esta serie: no se cambia.':'B y 3 letras o números (ejemplo B002). Distinta de la B001 de Defontana.')+
    fld('vx-af',req('Tipo de afectación'),`<select id="vx-af">${['Inafecto','Exonerado'].map(a=>`<option ${e.afectacion===a?'selected':''}>${a}</option>`).join('')}</select>`,'Confirmar con el contador. En Defontana se usaba Inafecto.')+
    fld('vx-env',req('Envío a SUNAT'),`<select id="vx-env"><option value="pruebas" ${e.entorno!=='produccion'?'selected':''}>Pruebas (SUNAT beta, no tiene valor legal)</option><option value="produccion" ${e.entorno==='produccion'?'selected':''}>Producción (valor legal)</option></select>`,'Pasa a Producción solo cuando las pruebas salgan bien y el certificado real esté instalado. Las boletas enviadas en pruebas se reenvían solas a producción.',true);
   openModal('Datos de la empresa',body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`);
   $('#mf').dataset.kind='vx';
 }
+/* datos de la empresa elegida (vienen del apartado Empresas, solo lectura) */
+function empDet(){
+  const e=window.EMP&&EMP.get(gv('vx-empsel'))||(window.EMP&&V.emp&&EMP.porRuc(V.emp.ruc))||(window.EMP&&EMP.principal());
+  if(!e)return '';
+  return `<dl class="dl" style="margin:0"><dt>Razón social</dt><dd>${esc(e.nombre)}</dd><dt>Dirección fiscal</dt><dd>${esc(e.direccion)}</dd><dt>Teléfono</dt><dd>${esc(e.telefono)}</dd><dt>Correo</dt><dd>${esc(e.correo)}</dd></dl><p class="hint" style="margin:4px 0 0">Salen así en la boleta. Se corrigen en el apartado Empresas.</p>`;
+}
+/* si cambian los datos de la empresa de las boletas en Empresas, se actualizan aquí */
+async function empSync(e){
+  if(!V.emp||!e||V.emp.ruc!==e.ruc||!isAdmin())return;
+  if(V.emp.razon_social===e.nombre&&V.emp.direccion===e.direccion&&V.emp.telefono===e.telefono&&V.emp.email===e.correo)return;
+  const r=await sb.from('vb_empresa').update({razon_social:e.nombre,direccion:e.direccion,telefono:e.telefono,email:e.correo}).eq('id',1).select().single();
+  if(!r.error){V.emp=r.data;render()}
+}
 async function saveEmp(){
   clearErrs();let ok=true;const f=$('#mf');
-  const ruc=gv('vx-ruc'),rs=U(gv('vx-rs')),dir=U(gv('vx-dir')),tel=gv('vx-tel').replace(/\D/g,''),mail=gv('vx-mail').toLowerCase(),serie=U(gv('vx-serie'));
-  if(validDoc(ruc)!=='RUC'){setErr('vx-ruc','Escribe un RUC válido de 11 dígitos.');ok=false}
-  if(rs.length<3){setErr('vx-rs','Escribe la razón social.');ok=false}
-  if(dir.length<5){setErr('vx-dir','Escribe la dirección fiscal.');ok=false}
-  if(!RX_TEL.test(tel)){setErr('vx-tel','Escribe un teléfono de 7 a 9 dígitos.');ok=false}
-  if(!RX_MAIL.test(mail)){setErr('vx-mail','Escribe un email válido.');ok=false}
+  const em=window.EMP?EMP.pick('vx'):null,E_=em&&EMP.get(em.empresaId),serie=U(gv('vx-serie'));if(!em)ok=false;
+  const ruc=E_&&E_.ruc,rs=E_&&E_.nombre,dir=E_&&E_.direccion,tel=E_&&E_.telefono,mail=E_&&E_.correo;
   if(!/^B[A-Z0-9]{3}$/.test(serie)){setErr('vx-serie','La serie es B y 3 letras o números (ejemplo B002).');ok=false}else if(serie==='B001'){setErr('vx-serie','B001 es la serie de Defontana. Usa otra para que los números no se crucen.');ok=false}
   if(!ok)return;
   const r=await busy(f,()=>sb.from('vb_empresa').upsert({id:1,ruc,razon_social:rs,direccion:dir,telefono:tel,email:mail,serie,afectacion:gv('vx-af'),entorno:gv('vx-env')}).select().single());if(!r)return;
@@ -1049,6 +1054,7 @@ document.addEventListener('change',ev=>{
   if(k==='vfest'){V.fest=t.value;render();return}
   const f=t.closest&&t.closest('#mf');if(!f||!/^v/.test(f.dataset.kind||''))return;
   if(t.id==='vl-est'){lotSync();return}
+  if(t.id==='vx-empsel'){const d=$('#vx-det');if(d)d.innerHTML=empDet();return}
   if(f.dataset.kind==='vq')cronPrev();
   if(f.dataset.kind==='ve')emitSync(t.id==='ve-proy'||t.id==='ve-cli'||t.id==='ve-lot'?t.id:'');
   if(t.id==='v-dep'||t.id==='v-prov')cliCascade(t.id);
@@ -1059,6 +1065,7 @@ document.addEventListener('change',ev=>{
 
 /* {documento: nombre} de los clientes activos, para que otros apartados (Kardex, Banco) completen el nombre */
 function clientes(){const o={};V.cli.forEach(c=>{if(c.activo)o[c.num_doc]=c.nombres});return o}
+if(window.EMP)window.EMP.onChange=empSync;
 window.VB={view,tab,count,start,clientes};
 render();
 })();
