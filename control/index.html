@@ -422,6 +422,7 @@ const SEV={c:{n:'Crítica',o:0},a:{n:'Alta',o:1},m:{n:'Media',o:2},b:{n:'Baja',o
 
 /* ---------- módulos (un panel por proceso) ---------- */
 const MODULES=[
+ {id:'empresas',name:'Empresas',live:true},
  {id:'tareo',name:'Tareo',live:true},
  {id:'proyectos',name:'Proyectos y lotes',live:true},
  {id:'kardex',name:'Kardex de regalos',live:true,desc:'Compras (entradas) y entregas (salidas) de regalos a clientes, con stock, costo promedio, valor entregado y alertas de stock mínimo.',items:['Catálogo de productos','Registro de movimientos con sustento','Stock consolidado y resumen']},
@@ -2376,7 +2377,7 @@ function renderCore(){
   S.C=compute();S.KC=computeK();S.AC=computeA();S.BC=computeB();
   renderSide();
   const main=$('#main');
-  if(S.mod==='proyectos')main.innerHTML=viewProyectos();else if(S.mod==='kardex')main.innerHTML=viewKardex();else if(S.mod==='alquileres')main.innerHTML=viewAlq();else if(S.mod==='banco')main.innerHTML=viewBanco();else if(S.mod==='tareo'){main.innerHTML=viewTareo();tEnsure()}else if(S.mod==='ventas')main.innerHTML=window.VB?VB.view():'<div class="empty"><b>Cargando…</b></div>';else main.innerHTML=viewPending(MODULES.find(m=>m.id===S.mod));
+  if(S.mod==='proyectos')main.innerHTML=viewProyectos();else if(S.mod==='kardex')main.innerHTML=viewKardex();else if(S.mod==='alquileres')main.innerHTML=viewAlq();else if(S.mod==='banco')main.innerHTML=viewBanco();else if(S.mod==='tareo'){main.innerHTML=viewTareo();tEnsure()}else if(S.mod==='ventas')main.innerHTML=window.VB?VB.view():'<div class="empty"><b>Cargando…</b></div>';else if(S.mod==='empresas')main.innerHTML=window.EMP?EMP.view():'<div class="empty"><b>Cargando…</b></div>';else main.innerHTML=viewPending(MODULES.find(m=>m.id===S.mod));
   cardTables();fitTables();
   if(lastFocus){const el=main.querySelector('[data-fk="'+lastFocus+'"]');if(el){el.focus();try{if(el.type==='text'||el.type==='search'){const n=el.value.length;el.setSelectionRange(n,n)}else el.select()}catch(e){}}}
 }
@@ -2384,7 +2385,7 @@ function renderSide(){
   const nA=S.C.alerts.filter(a=>a.sev!=='i').length;
   const nT=tRevisar(),nK=S.KC?S.KC.alerts.filter(a=>a.sev!=='i').length:0,nQ=S.AC?S.AC.alerts.filter(a=>a.sev!=='i').length:0,nB=S.BC?S.BC.alerts.filter(a=>a.sev!=='i').length:0;
   $('#mods').innerHTML=MODULES.map(m=>`<li><button class="mod ${m.live?'live':''}" data-act="mod" data-id="${m.id}" ${S.mod===m.id?'aria-current="page"':''}>
-    <span class="dot"></span><span>${esc(m.name)}</span>${m.live?(((m.id==='kardex'?nK:m.id==='alquileres'?nQ:m.id==='banco'?nB:m.id==='tareo'?nT:m.id==='ventas'?(window.VB?VB.count():0):nA))?`<span class="cnt" title="Hallazgos por revisar">${m.id==='kardex'?nK:m.id==='alquileres'?nQ:m.id==='banco'?nB:m.id==='tareo'?nT:m.id==='ventas'?(window.VB?VB.count():0):nA}</span>`:''):'<span class="tag">Pendiente</span>'}</button></li>`).join('');
+    <span class="dot"></span><span>${esc(m.name)}</span>${m.live?(((m.id==='kardex'?nK:m.id==='alquileres'?nQ:m.id==='banco'?nB:m.id==='tareo'?nT:m.id==='ventas'?(window.VB?VB.count():0):m.id==='empresas'?(window.EMP?EMP.count():0):nA))?`<span class="cnt" title="Hallazgos por revisar">${m.id==='kardex'?nK:m.id==='alquileres'?nQ:m.id==='banco'?nB:m.id==='tareo'?nT:m.id==='ventas'?(window.VB?VB.count():0):m.id==='empresas'?(window.EMP?EMP.count():0):nA}</span>`:''):'<span class="tag">Pendiente</span>'}</button></li>`).join('');
   $('#store').className='store'+(Store.mode==='local'?' local':'');
   $('#store').innerHTML=Store.mode==='pending'?'<i></i><span>Conectando…</span>':Store.mode==='db'?'<i></i><span>Los datos se guardan solos y se ven desde cualquier dispositivo con acceso.</span>':'<i></i><span>Los datos se guardan solo en este navegador.</span>';
 }
@@ -3513,7 +3514,7 @@ document.addEventListener('wheel',ev=>{const t=document.activeElement;if(t&&t.ta
 window.addEventListener('hashchange',()=>{readHash();render()});
 
 /* ---------- puente para módulos en archivos aparte (ventas.js) ---------- */
-window.CTL={S,sb,$,esc,num,nf,money,fdate,hoy,cmpTxt,fld,openModal,closeModal,setErr,clearErrs,gv,toast,render,setRoute,UBIGEO,ubOpts,ubProvs,ubDists,validDoc,DL,saveBook,newSheet,put,merge,dv,lkey,zLbl,ldet,zonaTipo,parseLotes};
+window.CTL={S,sb,Store,$,esc,num,nf,money,fdate,hoy,cmpTxt,fld,openModal,closeModal,setErr,clearErrs,gv,toast,render,setRoute,UBIGEO,ubOpts,ubProvs,ubDists,validDoc,DL,saveBook,newSheet,put,merge,dv,lkey,zLbl,ldet,zonaTipo,parseLotes};
 
 /* ---------- arranque ---------- */
 function mark(k){S.ready[k]=true;render()}
@@ -3522,7 +3523,7 @@ function mark(k){S.ready[k]=true;render()}
   render();
   if(!(await checkAccess()))return;
   tPeople();
-  if(window.VB)VB.start();
+  if(window.EMP)EMP.start();if(window.VB)VB.start();
   await Store.init();
   S.mode=Store.mode;
   S.canExport=true;
@@ -3550,5 +3551,6 @@ function mark(k){S.ready[k]=true;render()}
 })();
 })();
 </script>
+<script src="empresas.js"></script>
 <script src="ventas.js"></script>
 </body></html>
