@@ -31,6 +31,30 @@ function opts(sel,ph){
   const cur=get(sel)||porRuc(sel);
   return `<option value="">${esc(ph||'Elige la empresa')}</option>`+activas().map(e=>`<option value="${e.id}" ${cur&&cur.id===e.id?'selected':''}>${esc(e.nombre)} · RUC ${esc(e.ruc)}</option>`).join('');
 }
+/* campo «Empresa» para los Ajustes de otros apartados: elegir y el RUC se carga solo */
+function field(p,c){
+  c=c||{};const cur=get(c.empresaId)||porRuc(c.ruc)||principal();
+  if(!activas().length)return `<div class="fld full"><label>${req('Empresa')}</label><div class="note warn" style="margin:0">Aún no hay empresas registradas. <button type="button" class="btn sm" data-act="em-go">Ir a Empresas</button></div><div class="err" id="e-${p}-empsel"></div><input type="hidden" id="${p}-empsel" value=""></div>`;
+  return fld(p+'-empsel',req('Empresa'),`<select id="${p}-empsel" data-emp="1">${opts(cur&&cur.id)}</select>`,'Viene del apartado Empresas.',true)+
+   fld(p+'-empruc','RUC (viene de Empresas)',`<input id="${p}-empruc" value="${esc(cur?cur.ruc:'')}" readonly tabindex="-1" style="background:var(--bg2,#f1f3f2);color:var(--ink2)">`);
+}
+/* lee el campo; si falta marca el error y devuelve null */
+function pick(p){
+  const e=get(gv(p+'-empsel'));
+  if(!e||e.activa===false){setErr(p+'-empsel','Elige la empresa (se registra en el apartado Empresas).');return null}
+  return {empresaId:e.id,empresa:e.nombre,ruc:e.ruc};
+}
+/* al cambiar los datos de una empresa, se actualizan los Ajustes que la usan */
+const USAN=[['kdx_config','kardex'],['alq_config','alquileres'],['tar_config','planilla']];
+async function propagar(e){
+  for(const [coll,id] of USAN){try{
+    const r=await C.sb.from('ctl_docs').select('data').eq('collection',coll).eq('id',id).maybeSingle();
+    const d=r.data&&r.data.data;if(!d||d.empresaId!==e.id)continue;
+    if(d.empresa===e.nombre&&d.ruc===e.ruc)continue;
+    await Store.update(coll,id,{...d,empresa:e.nombre,ruc:e.ruc});
+  }catch(er){}}
+  if(window.EMP.onChange)window.EMP.onChange(e);
+}
 function count(){return E.ready&&!E.err&&!activas().length?1:0}
 
 /* ---------- vista ---------- */
@@ -83,6 +107,7 @@ async function saveEmp(){
     if(pri)for(const o of E.list.filter(x=>x.principal&&x.id!==key))await Store.update(COL,o.id,{principal:false});
     await Store.set(COL,key,{ruc,nombre:nom,direccion:dir,telefono:tel,correo:mail,principal:pri||(!E.list.some(x=>x.principal&&x.id!==key)&&act),activa:act,actualizado:new Date().toISOString()});
   }catch(e){btn.disabled=false;btn.textContent='Guardar';toast('No se pudo guardar. Intenta de nuevo.');return}
+  propagar(get(key));
   closeModal();toast(id?'Empresa actualizada':'Empresa agregada');render();
 }
 async function delEmp(id){
@@ -100,8 +125,14 @@ document.addEventListener('click',ev=>{
   else if(a==='em-edit')openEmp(id);
   else if(a==='em-del'){b.outerHTML=`<span class="hint" style="align-self:center">Los apartados que la usan quedarán sin empresa. ¿Eliminar?</span> <button type="button" class="btn danger" data-act="em-del2" data-id="${id}">Sí, eliminar</button>`}
   else if(a==='em-del2')delEmp(id);
+  else if(a==='em-go'){closeModal();C.setRoute('empresas')}
 });
 document.addEventListener('submit',ev=>{const f=ev.target;if(f.id!=='mf'||f.dataset.kind!=='em')return;ev.preventDefault();saveEmp()});
+document.addEventListener('change',ev=>{
+  const t=ev.target;if(!t.dataset||!t.dataset.emp)return;
+  const e=get(t.value),o=document.getElementById(t.id.replace(/-empsel$/,'-empruc'));if(o)o.value=e?e.ruc:'';
+  const er=document.getElementById('e-'+t.id);if(er)er.textContent='';
+});
 document.addEventListener('input',ev=>{
   const t=ev.target,f=t.closest&&t.closest('#mf');if(!f||f.dataset.kind!=='em')return;
   if(t.id==='em-ruc'||t.id==='em-tel')t.value=t.value.replace(/\D/g,'');
@@ -109,5 +140,5 @@ document.addEventListener('input',ev=>{
 });
 
 function start(){Store.watch(COL,l=>{E.list=l;E.ready=true;E.err='';render()},()=>{E.ready=true;E.err='No se pudo leer las empresas. Revisa tu conexión.';render()})}
-window.EMP={view,count,start,list:activas,get,porRuc,principal,opts};
+window.EMP={view,count,start,list:activas,get,porRuc,principal,opts,field,pick};
 })();

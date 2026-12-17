@@ -1041,19 +1041,17 @@ function saveMovK(){
 function openSettingsK(){
   const c=S.k.cfg;
   openModal('Ajustes del kardex',
-    fld('kc-empresa','Empresa',`<input id="kc-empresa" value="${esc(c.empresa||'')}" autocomplete="off">`,'',true)+
-    fld('kc-ruc','RUC',`<input id="kc-ruc" inputmode="numeric" value="${esc(c.ruc||'')}" autocomplete="off">`)+
+    (window.EMP?EMP.field('kc',c):'')+
     fld('kc-resp','Responsable',`<input id="kc-resp" value="${esc(c.responsable||'')}" autocomplete="off">`,'Se propone en cada movimiento nuevo.')+
     fld('kc-igv','IGV (%)',`<input id="kc-igv" type="number" min="0" max="100" step="0.01" value="${esc(c.igv==null?18:c.igv)}">`,'Se usa para pasar el precio con IGV a costo sin IGV.'),
     `<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`);
   const f=$('#mf');f.dataset.kind='kc';f.dataset.id='';
 }
 function saveSettingsK(){
-  clearErrs();let ok=true;const ruc=gv('kc-ruc'),igv=num(gv('kc-igv'));
-  if(ruc&&validDoc(ruc)!=='RUC'){setErr('kc-ruc','El RUC no es válido (11 dígitos).');ok=false}
+  clearErrs();let ok=true;const em=window.EMP?EMP.pick('kc'):null,igv=num(gv('kc-igv'));if(!em)ok=false;
   if(igv==null||igv<0||igv>100){setErr('kc-igv','Escribe un porcentaje entre 0 y 100.');ok=false}
   if(!ok)return;
-  persist(()=>Store.set(KCOLS.cfg,'kardex',{empresa:gv('kc-empresa'),ruc,responsable:gv('kc-resp'),igv}),'Ajustes guardados');
+  persist(()=>Store.set(KCOLS.cfg,'kardex',{...em,responsable:gv('kc-resp'),igv}),'Ajustes guardados');
 }
 
 function kClick(a,b){
@@ -1374,19 +1372,17 @@ function saveContratoA(){
 function openSettingsAq(){
   const c=S.a.cfg;
   openModal('Ajustes de alquileres',
-   fld('ac-emp','Empresa',`<input id="ac-emp" value="${esc(c.empresa||'')}" autocomplete="off">`,'',true)+
-   fld('ac-ruc','RUC',`<input id="ac-ruc" inputmode="numeric" value="${esc(c.ruc||'')}" autocomplete="off">`)+
+   (window.EMP?EMP.field('ac',c):'')+
    fld('ac-ref','Fecha de corte',`<input id="ac-ref" type="date" value="${esc(c.fechaRef||'')}">`,'Vigencia y cuotas vencidas se miden a esta fecha. Déjala vacía para usar siempre el día de hoy.')+
    fld('ac-dias','Avisar vencimiento con (días)',`<input id="ac-dias" type="number" min="0" max="365" step="1" value="${esc(c.diasAlerta==null?30:c.diasAlerta)}">`),
    `<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`);
   const f=$('#mf');f.dataset.kind='ag';f.dataset.id='';
 }
 function saveSettingsAq(){
-  clearErrs();let ok=true;const ruc=gv('ac-ruc'),d=num(gv('ac-dias'));
-  if(ruc&&validDoc(ruc)!=='RUC'){setErr('ac-ruc','El RUC no es válido (11 dígitos).');ok=false}
+  clearErrs();let ok=true;const em=window.EMP?EMP.pick('ac'):null,d=num(gv('ac-dias'));if(!em)ok=false;
   if(d==null||d<0||d>365){setErr('ac-dias','Escribe de 0 a 365.');ok=false}
   if(!ok)return;
-  persist(()=>Store.set(ACOLS.cfg,'alquileres',{empresa:gv('ac-emp'),ruc,fechaRef:gv('ac-ref'),diasAlerta:Math.round(d)}),'Ajustes guardados');
+  persist(()=>Store.set(ACOLS.cfg,'alquileres',{...em,fechaRef:gv('ac-ref'),diasAlerta:Math.round(d)}),'Ajustes guardados');
 }
 
 function aClick(a,b){
@@ -2066,7 +2062,7 @@ function openCfgT(){
   if(tLock())return;
   const C=tCfg(),n=(id,v,st='0.01')=>`<input id="${id}" type="number" min="0" step="${st}" inputmode="decimal" value="${esc(v)}">`;
   const body=fld('tc-rmv','RMV (S/)',n('tc-rmv',C.rmv))+fld('tc-asig','Asignación familiar (% de la RMV)',n('tc-asig',C.asig))+fld('tc-onp','SNP / ONP (%)',n('tc-onp',C.onp))+fld('tc-ess','EsSalud (%)',n('tc-ess',C.essalud))+fld('tc-sctr','SCTR (%)',n('tc-sctr',C.sctr))+
-   fld('tc-ruc','RUC',`<input id="tc-ruc" inputmode="numeric" value="${esc(C.ruc)}" autocomplete="off">`)+fld('tc-emp','Denominación o razón social',`<input id="tc-emp" value="${esc(C.empresa)}" autocomplete="off">`,'',true)+
+   (window.EMP?EMP.field('tc',C):'')+
    TAFP.map(a=>`<div class="fld full"><b>${a}</b></div>`+fld('tc-ap-'+a,'Aporte obligatorio (%)',n('tc-ap-'+a,C.afp[a].ap))+fld('tc-co-'+a,'Comisión % sobre R.A.',n('tc-co-'+a,C.afp[a].com))+fld('tc-pr-'+a,'Prima de seguro (%)',n('tc-pr-'+a,C.afp[a].pri))).join('');
   openModal('Parámetros de planilla',body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`);
   $('#mf').dataset.kind='tc';
@@ -2074,10 +2070,10 @@ function openCfgT(){
 function saveCfgT(){
   clearErrs();let ok=true;const g=id=>num(gv(id));
   ['tc-rmv','tc-asig','tc-onp','tc-ess','tc-sctr',...TAFP.flatMap(a=>['tc-ap-'+a,'tc-co-'+a,'tc-pr-'+a])].forEach(id=>{const v=g(id);if(v==null||!(v>=0)){setErr(id,'Escribe un número válido.');ok=false}});
-  const ruc=gv('tc-ruc');if(ruc&&validDoc(ruc)!=='RUC'){setErr('tc-ruc','El RUC no es válido.');ok=false}
+  const em=window.EMP?EMP.pick('tc'):null;if(!em)ok=false;
   if(!ok)return;
   const afp={};TAFP.forEach(a=>{afp[a]={ap:g('tc-ap-'+a),com:g('tc-co-'+a),pri:g('tc-pr-'+a)}});
-  persist(()=>Store.set(TCOLS.cfg,'planilla',{rmv:g('tc-rmv'),asig:g('tc-asig'),onp:g('tc-onp'),essalud:g('tc-ess'),sctr:g('tc-sctr'),ruc,empresa:gv('tc-emp'),afp}),'Parámetros guardados');
+  persist(()=>Store.set(TCOLS.cfg,'planilla',{rmv:g('tc-rmv'),asig:g('tc-asig'),onp:g('tc-onp'),essalud:g('tc-ess'),sctr:g('tc-sctr'),...em,afp}),'Parámetros guardados');
 }
 
 const tMesDif=(a,b)=>{const [y1,m1]=a.split('-').map(Number),[y2,m2]=b.split('-').map(Number);return (y2-y1)*12+(m2-m1)};
