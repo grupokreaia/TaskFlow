@@ -72,6 +72,7 @@ input[readonly]{opacity:.7}textarea{min-height:90px;resize:vertical}
 .hr{display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:13px}.hr span:first-child{flex:1}.hr span+span{color:var(--mut)}
 .bell{position:relative;flex:none;width:40px;height:40px;display:grid;place-items:center;border:1px solid var(--line);background:var(--card);border-radius:50%;cursor:pointer;font-size:18px;padding:0}
 .bell i{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:#ef4444;color:#fff;font:700 11px/18px system-ui,sans-serif;text-align:center;font-style:normal}
+.idea{padding:10px 12px;border-radius:12px;margin-top:8px;border:1px solid var(--line)}.idea.ok{opacity:.65}.idea p{margin:0 0 8px;white-space:pre-wrap;word-break:break-word;font-size:14px}.idea .ir{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.idea .ir span{flex:1;color:var(--mut);font-size:12px;min-width:110px}@media(max-width:560px){.idea .ir span{flex-basis:100%}}
 .nt{display:flex;gap:10px;padding:10px;border-radius:12px;margin-top:8px;border:1px solid var(--line);cursor:pointer}.nt.un{background:#F94C1B12;border-color:var(--acc)}.nt .ic{font-size:20px}.nt b{display:block;font-size:14px}.nt span{color:var(--mut);font-size:12px}
 .badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:#70706f26;color:var(--mut)}.ur.off{opacity:.6}
 @media(max-width:400px){.newb{padding:8px 10px;font-size:13px}.logo img{height:34px}}
@@ -225,6 +226,7 @@ function menuHtml(){const adm=isReal(),np='Notification' in window?Notification.
  ${adm&&!vas?`<button onclick="menuGo(team)">👥 Equipo</button><button onclick="menuGo(areasM)">🏷 Áreas</button><button onclick="menuGo(hoursM)">⏱ Horas trabajadas</button>`:''}
  ${adm?`<div class="mt">Ver como</div><div style="padding:0 6px"><select onchange="setVas(this.value)"><option value="">👁 Vista administrador</option>${users.filter(u=>u.role!=='admin'&&u.active!==false).map(u=>`<option value="${u.username}" ${vas===u.username?'selected':''}>${esc(u.name)}</option>`).join('')}</select></div>`:''}
  <button onclick="menuGo(photoM)">📷 Mi foto de perfil</button>
+ <button onclick="menuGo(ideasM)">💡 Mis ideas</button>
       <button onclick="location.href='asistencia/'">🕒 Asistencia${attPend?` <i style="background:#F94C1B;color:#fff;border-radius:99px;font-style:normal;font-size:11px;padding:1px 7px;margin-left:6px">${attPend}</i>`:''}</button>
   ${ctlOk()?`<button onclick="location.href='control/'">📊 Control administrativo</button>`:''}
   ${visOk()?`<button onclick="location.href='visual/'">📱 Área Visual · Publicaciones</button>`:''}
@@ -321,13 +323,13 @@ function newTask(){showM(`<h2>Nueva tarea</h2><label>Título</label><input id="t
  <label>Vencimiento (opcional, solo fecha y hora futuras)</label><input id="due" type="datetime-local" min="${nowLocal()}">
  ${isAdmin()?`<label>Asignar a</label><select id="o">${users.filter(u=>u.active!==false).map(u=>`<option value="${u.username}" ${u.username===me.username?'selected':''}>${esc(u.name)}</option>`).join('')}</select>`:''}
  <div class="err" id="e"></div><div class="row"><button class="btn" onclick="closeM()">Cancelar</button><button class="btn p" onclick="addTask()">Crear</button></div>`)}
-async function addTask(){const t=$('#t').value.trim();if(!t){$('#t').focus();return}
+async function addTask(){const t=$('#t').value.trim();if(!t){$('#t').focus();return}const iid=$('#ideaId')?$('#ideaId').value:'';
  const o=isAdmin()?U($('#o').value):eff(),pr=+$('#pr').value,v=$('#due').value;
  if(v&&new Date(v)<=new Date()){$('#e').textContent='El vencimiento debe ser una fecha y hora futura';return}
  const n1=tasks.filter(x=>x.owner===o.username&&x.priority===1&&['todo','doing'].includes(x.status)).length;
  if(pr===1&&n1>=3&&!confirm(o.name+' ya tiene '+n1+' tareas P1 activas (máximo recomendado: 3). ¿Crear de todos modos?'))return;
  const {error}=await sb.from('tasks').insert({title:t,descr:$('#d').value.trim(),owner:o.id,priority:pr,due_at:v?new Date(v).toISOString():null});
- if(error)alert('No se pudo crear la tarea: '+error.message);closeM();loadAll()}
+ if(error)alert('No se pudo crear la tarea: '+error.message);else if(iid){await sb.from('ideas').update({used_at:new Date().toISOString()}).eq('id',iid);toast('✅ Idea convertida en tarea')}closeM();loadAll()}
 const evs=t=>{const L=t.work_log||[],e=[];
  e.push([t.created_at,'🕒','Creada']);if(t.due_at)e.push([t.due_at,'⏰','Vence']);
  if(t.started_at)e.push([t.started_at,'▶','Inicio']);
@@ -545,6 +547,19 @@ function photoM(){showM(`<h2>📷 Mi foto de perfil</h2><div style="text-align:c
  <div class="err" id="e"></div>
  <div class="row"><button class="btn p" onclick="$('#pf').click()">${me.avatar_url?'Cambiar foto':'Elegir foto'}</button>${me.avatar_url?'<button class="btn r" onclick="rmPhoto()">Quitar</button>':''}</div>
  <div class="row"><button class="btn" onclick="closeM()">Cerrar</button></div>`)}
+let ideas=[];
+async function ideasM(){showM('<h2>💡 Mis ideas</h2><div class="empty">Cargando…</div>');const r=await sb.from('ideas').select('*').eq('user_id',uid).order('created_at',{ascending:false});
+ if(r.error){showM(`<h2>💡 Mis ideas</h2><div class="err">No se pudieron cargar las ideas: ${esc(r.error.message)}</div><div class="row"><button class="btn" onclick="closeM()">Cerrar</button></div>`);return}ideas=r.data||[];drawIdeas()}
+function drawIdeas(){showM(`<h2>💡 Mis ideas</h2><div class="meta">Solo tú ves tus ideas. Conviértelas en tarea cuando quieras.</div>
+ <textarea id="idt" maxlength="2000" placeholder="Escribe tu idea…"></textarea><div class="err" id="e"></div>
+ <div class="row"><button class="btn p" onclick="addIdea()">Guardar idea</button></div>
+ <div class="mt" style="margin-top:14px">Registro de ideas (${ideas.length})</div>
+ ${ideas.map(x=>`<div class="idea ${x.used_at?'ok':''}"><p>${esc(x.body)}</p><div class="ir"><span>${ago(Date.parse(x.created_at))}${x.used_at?' · ✅ Ya es tarea':''}</span>${x.used_at?'':`<button class="btn p s" onclick="ideaToTask('${x.id}')">➕ Agregar como tarea</button>`}<button class="btn s" title="Eliminar idea" aria-label="Eliminar idea" onclick="delIdea('${x.id}')">🗑</button></div></div>`).join('')||'<div class="empty">Aún no tienes ideas guardadas.</div>'}
+ <div class="row"><button class="btn" onclick="closeM()">Cerrar</button></div>`)}
+async function addIdea(){const v=$('#idt').value.trim();if(!v){$('#idt').focus();return}const r=await sb.from('ideas').insert({user_id:uid,body:v}).select().single();
+ if(r.error){$('#e').textContent='No se pudo guardar la idea: '+r.error.message;return}ideas.unshift(r.data);drawIdeas();toast('💡 Idea guardada')}
+async function delIdea(id){if(!confirm('¿Eliminar esta idea?'))return;const r=await sb.from('ideas').delete().eq('id',id);if(r.error){alert('No se pudo eliminar la idea: '+r.error.message);return}ideas=ideas.filter(x=>x.id!==id);drawIdeas()}
+function ideaToTask(id){const x=ideas.find(i=>i.id===id);if(!x)return;newTask();$('#d').value=x.body;$('#d').insertAdjacentHTML('afterend',`<input type="hidden" id="ideaId" value="${esc(id)}">`);$('#t').focus()}
 async function squarePhoto(f){const b=await createImageBitmap(f),s=Math.min(b.width,b.height),n=256,c=document.createElement('canvas');c.width=c.height=n;
  c.getContext('2d').drawImage(b,(b.width-s)/2,(b.height-s)/2,s,s,0,0,n,n);return new Promise((ok,no)=>c.toBlob(x=>x?ok(x):no(new Error('imagen no válida')),'image/jpeg',.85))}
 async function pickPhoto(inp){const f=inp.files&&inp.files[0];if(!f)return;const e=$('#e');e.style.color='var(--mut)';e.textContent='Subiendo…';
