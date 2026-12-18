@@ -21,7 +21,7 @@ st.textContent=`
 document.head.appendChild(st);
 
 /* ---------- estado ---------- */
-const V=S.v={tab:'boletas',cli:[],proy:[],lot:[],emp:null,bol:[],abo:[],draft:null,bf:{},bpage:1,cuo:[],cv:'lote',cq:'',cpid:'',rd:'',rh:'',rpid:'',ready:false,err:'',fq:'',fact:'activos',page:1,pend:lsGet('vb_imp_pend',[]),pid:'',fest:''};
+const V=S.v={tab:'boletas',cli:[],proy:[],lot:[],emp:null,bol:[],abo:[],draft:null,bf:{},bpage:1,cuo:[],cv:'lote',cq:'',ccli:'',cpid:'',rd:'',rh:'',rpid:'',ready:false,err:'',fq:'',fact:'activos',page:1,pend:lsGet('vb_imp_pend',[]),pid:'',fest:''};
 const VTABS=[['boletas','Boletas'],['cobranza','Cobranza'],['resumen','Resumen']];
 /* Clientes y el vínculo cliente–lote viven en Control › Proyectos y lotes (pestañas «Clientes» y «Lotes y clientes»). */
 const LOCALES=['HUARAL','SEDE PRINCIPAL','TARAPOTO','YUNGAY'];
@@ -258,7 +258,8 @@ function verCli(id){
   if(c.tipo_doc==='DNI')r.push(['Cónyuge',c.tiene_conyuge?esc(c.conyuge_nombre+' · DNI '+c.conyuge_dni):'No tiene']);
   r.push(['Estado',c.activo?'<span class="pill ok">Activo</span>':'<span class="pill b">Inactivo</span>'],
    ['Lotes',(()=>{const l=V.lot.filter(x=>x.cliente_id===id);return l.length?l.map(x=>`<div class="small">${esc(projName(x.proyecto_id))} · ${esc(loteTxt(x))} · ${estPill(x.estado)} · ${money2(x.precio)} · ${esc(modTxt(x))}</div>`).join(''):'<span class="small">Sin lotes asignados.</span>'})()],['Boletas',(()=>{const l=V.bol.filter(x=>x.cliente_id===id);return l.length?l.map(x=>`<div class="small">${esc(bolNum(x))} · ${fdate(x.fecha_emision)} · ${money2(x.total)} · ${solPill(x)}</div>`).join(''):'<span class="small">Sin boletas.</span>'})()]);
-  openModal('Ficha del cliente',`<dl class="dl">${r.map(([l,v])=>`<dt>${l}</dt><dd>${dv(v)}</dd>`).join('')}</dl>`,`<button type="button" class="btn" data-act="close">Cerrar</button><button type="button" class="btn primary" data-act="v-edit-cli" data-id="${id}">Editar</button>`);
+  const conCron=V.lot.some(l=>l.cliente_id===id&&V.cuo.some(q=>q.lote_id===l.id));
+  openModal('Ficha del cliente',`<dl class="dl">${r.map(([l,v])=>`<dt>${l}</dt><dd>${dv(v)}</dd>`).join('')}</dl>`,`<button type="button" class="btn" data-act="close">Cerrar</button>${conCron?`<button type="button" class="btn" data-act="v-go-cob" data-id="${id}">Ver cronograma en Cobranza</button>`:''}<button type="button" class="btn primary" data-act="v-edit-cli" data-id="${id}">Editar</button>`);
 }
 
 /* ---------- Pieza 2: proyectos y lotes (datos de venta) ----------
@@ -812,7 +813,7 @@ const cuotaAj=q=>{const e=cuotasEstado(q.lote_id).find(x=>x.q.id===q.id);return 
 const CEST={Pagada:'ok','Por vencer':'i',Vencida:'c'};
 function cobLotes(){
   const q=V.cq.trim().toLowerCase();
-  return V.lot.filter(l=>l.estado!=='Disponible'&&!esPrueba(l.proyecto_id)&&(!V.cpid||l.proyecto_id===V.cpid)).map(l=>{const c=cliBy(l.cliente_id)||{},pag=abonado(l.id),cu=V.cuo.filter(x=>x.lote_id===l.id);
+  return V.lot.filter(l=>l.estado!=='Disponible'&&!esPrueba(l.proyecto_id)&&(!V.cpid||l.proyecto_id===V.cpid)&&(!V.ccli||l.cliente_id===V.ccli)).map(l=>{const c=cliBy(l.cliente_id)||{},pag=abonado(l.id),cu=V.cuo.filter(x=>x.lote_id===l.id);
     return {l,c,pag,saldo:Math.max(0,Number(l.precio)-pag),pct:Number(l.precio)?Math.min(100,pag/Number(l.precio)*100):0,cu,venc:cu.filter(x=>cuotaEst(x)==='Vencida')}})
    .filter(x=>!q||String(x.c.nombres||'').toLowerCase().includes(q)||String(x.c.num_doc||'').includes(q)).sort((a,b)=>b.venc.length-a.venc.length||b.saldo-a.saldo);
 }
@@ -842,14 +843,25 @@ function vCobranza(){
      <td class="act"><button class="btn sm" data-act="v-cron" data-id="${x.l.id}">Cronograma</button></td></tr>`).join('');
     body=`<div class="scroll"><table><thead><tr><th>Lote</th><th>Cliente</th><th class="n">Precio</th><th class="n">Pagado</th><th class="n">Saldo</th><th data-p="0">Avance</th><th>Cuotas</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
-  return kpis+bar+(R.length?body:'<div class="empty"><b>Sin resultados</b></div>')+`<p class="hint">Pagado = lo pagado antes de este sistema (Defontana) + boletas no anuladas. Las boletas aún pendientes de SUNAT ya cuentan; si SUNAT rechaza una, se corrige o anula.</p>`;
+  const cc=V.ccli&&cliBy(V.ccli),cl=cc?V.lot.filter(l=>l.cliente_id===cc.id):[];
+  const cliCard=cc?`<div class="card" style="padding:12px;margin-bottom:12px"><div style="display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap"><b>Cronogramas de ${esc(cc.nombres)}</b><button class="btn sm" data-act="v-ccli-clear">Ver todos los clientes</button></div>
+   ${cl.map(l=>`<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><div style="display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap"><span>${esc(projName(l.proyecto_id))} · ${esc(loteTxt(l))} · ${esc(modTxt(l))} · saldo <b>${money2(Math.max(0,Number(l.precio)-abonado(l.id)))}</b></span><button class="btn sm" data-act="v-cron" data-id="${l.id}">Abrir cronograma</button></div>${cronTabla(l.id,true)}</div>`).join('')}</div>`:'';
+  return kpis+cliCard+bar+(R.length?body:'<div class="empty"><b>Sin resultados</b></div>')+`<p class="hint">Pagado = lo pagado antes de este sistema (Defontana) + boletas no anuladas. Las boletas aún pendientes de SUNAT ya cuentan; si SUNAT rechaza una, se corrige o anula.</p>`;
+}
+/* tabla de cuotas plegable (se oculta o despliega con un clic) */
+function cronTabla(lid,abierto){
+  const cu=V.cuo.filter(q=>q.lote_id===lid).sort((a,b)=>a.nro-b.nro);if(!cu.length)return '<p class="hint" style="margin:0">Sin cronograma.</p>';
+  const E=cu.map(cuotaEst),np=E.filter(e=>e==='Pagada').length,nv=E.filter(e=>e==='Vencida').length;
+  const rows=cu.map((q,i)=>{const e=E[i];return `<tr><td class="n">${q.nro}</td><td class="n">${fdate(q.fecha_venc)}</td><td class="n">${money2(q.monto)}${e!=='Pagada'&&Math.abs(cuotaAj(q)-Number(q.monto))>0.005?`<span class="small">queda ${money2(cuotaAj(q))} (adelanto)</span>`:''}</td><td><span class="pill ${CEST[e]}">${e}</span></td></tr>`}).join('');
+  return `<details class="vb-cron" ${abierto?'open':''}><summary style="cursor:pointer;padding:6px 0"><b>Cronograma de cuotas</b> <span class="small">· ${cu.length} cuotas · ${np} pagada${np===1?'':'s'}${nv?` · <span style="color:var(--bad)">${nv} vencida${nv>1?'s':''}</span>`:''} · clic para ${abierto?'ocultar o ':''}ver</span></summary>
+   <div class="scroll" style="margin-top:6px"><table data-nofit="1"><thead><tr><th class="n">Cuota</th><th class="n">Vence</th><th class="n">Monto</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
 }
 function openCron(lid){
   const l=V.lot.find(x=>x.id===lid);if(!l)return;const c=cliBy(l.cliente_id)||{},cu=V.cuo.filter(q=>q.lote_id===lid).sort((a,b)=>a.nro-b.nro),pag=abonado(lid),saldo=Math.max(0,Number(l.precio)-pag);
-  const rows=cu.map(q=>{const e=cuotaEst(q);return `<tr><td class="n">${q.nro}</td><td class="n">${fdate(q.fecha_venc)}</td><td class="n">${money2(q.monto)}${e!=='Pagada'&&Math.abs(cuotaAj(q)-Number(q.monto))>0.005?`<span class="small">queda ${money2(cuotaAj(q))} (adelanto)</span>`:''}</td><td><span class="pill ${CEST[e]}">${e}</span></td></tr>`}).join('');
+
   const body=`<dl class="dl full"><dt>Lote</dt><dd>${esc(projName(l.proyecto_id))} · ${esc(loteTxt(l))}</dd><dt>Cliente</dt><dd>${esc(c.nombres||'')}</dd><dt>Precio / pagado / saldo</dt><dd class="mono">${money2(l.precio)} / ${money2(pag)} / <b>${money2(saldo)}</b></dd></dl>`+
-   (cu.length?`<div class="scroll full" style="grid-column:1/-1"><table data-nofit="1"><thead><tr><th class="n">Cuota</th><th class="n">Vence</th><th class="n">Monto</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="hint full" style="grid-column:1/-1">Este lote no tiene cronograma. Es opcional: sirve para recibir avisos de cuotas por vencer y vencidas.</p>')+
-   (saldo>0?`<div class="full" style="grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px"><b>${cu.length?'Rehacer':'Generar'} cronograma de pagos</b></div>`+
+   (cu.length?`<div class="full" style="grid-column:1/-1">${cronTabla(lid,true)}</div>`:'<p class="hint full" style="grid-column:1/-1">Este lote no tiene cronograma. Es opcional: sirve para recibir avisos de cuotas por vencer y vencidas.</p>')+
+   (saldo>0?`<div class="full" style="grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><b>${cu.length?'Rehacer':'Generar'} cronograma de pagos</b>${cu.length?'<button type="button" class="btn sm" data-act="v-cron-form">Mostrar u ocultar</button>':''}</div><div id="vq-form" style="display:${cu.length?'none':'contents'}">`+
    fld('vq-mod',req('Modalidad de compra'),`<select id="vq-mod"><option value="">Elige</option><option value="Financiado" ${l.modalidad==='Financiado'?'selected':''}>Financiado (en cuotas)</option><option value="Contado" ${l.modalidad==='Contado'?'selected':''}>Al contado</option></select>`,l.modalidad?'Viene de la ficha del cliente (botón «Modalidad»).':'Al contado el saldo se paga en una sola cuota.')+
    `<div id="vq-n-box" style="display:contents">`+fld('vq-n',req('Número de cuotas'),`<input id="vq-n" type="number" min="1" max="120" step="1" inputmode="numeric" value="${l.n_cuotas||''}">`,'Mensuales, de igual monto. La última ajusta los centavos.')+`</div>`+
    `<div class="fld full"><label class="checks" style="gap:8px"><input type="checkbox" id="vq-hs" style="width:auto" ${Number(l.separacion)>0?'checked':''}><span>Separación</span></label></div>`+
@@ -860,7 +872,7 @@ function openCron(lid){
    `<div class="fld full" id="vq-ant-box"><label class="checks" style="gap:8px"><input type="checkbox" id="vq-ant" style="width:auto" ${cu.length&&cu[0].fecha_venc<hoy()?'checked':''}><span>El cliente ya tiene cuotas anteriores (empezó a pagar antes de hoy o antes de este sistema)</span></label></div>`+
    `<div id="vq-d-box" style="display:contents">`+fld('vq-d',req('Día de pago de cada mes'),`<input id="vq-d" type="number" min="1" max="31" step="1" inputmode="numeric" value="${l.dia_pago||''}">`,'La primera cuota vence el próximo de estos días; las demás, ese día de cada mes (si el mes es más corto, el último día).')+`</div>`+
    `<div id="vq-f-box" style="display:contents">`+fld('vq-f',`<span id="l-vq-f">${req('Fecha de la primera cuota')}</span>`,`<input id="vq-f" type="date" min="2000-01-01" value="${cu.length&&cu[0].fecha_venc<hoy()?esc(cu[0].fecha_venc):''}">`,'<span id="h-vq-f">Las cuotas siguientes vencen el mismo día de cada mes.</span>')+`</div>`+
-   `<div class="full hint" id="vq-prev" style="grid-column:1/-1"></div>`:'');
+   `<div class="full hint" id="vq-prev" style="grid-column:1/-1"></div></div>`:'');
   openModal('Cronograma de cuotas',body,`<button type="button" class="btn" data-act="close">Cerrar</button>${saldo>0?`<button type="submit" class="btn primary">${cu.length?'Rehacer cronograma':'Generar cronograma'}</button>`:''}`,cu.length?`<button type="button" class="btn danger" data-act="v-cron-del" data-id="${lid}">Quitar cronograma</button>`:'');
   const f=$('#mf');f.dataset.kind='vq';f.dataset.id=lid;cronPrev();
 }
@@ -1190,6 +1202,9 @@ document.addEventListener('click',ev=>{
   else if(a==='v-new-cli')openCli();
   else if(a==='v-edit-cli')openCli(id);
   else if(a==='v-ver-cli')verCli(id);
+  else if(a==='v-go-cob'){V.ccli=id;V.tab='cobranza';C.closeModal();C.setRoute('ventas')}
+  else if(a==='v-ccli-clear'){V.ccli='';render()}
+  else if(a==='v-cron-form'){const f_=$('#vq-form');if(f_)f_.style.display=f_.style.display==='none'?'contents':'none'}
   else if(a==='v-page'){V.page=Number(id)||1;render()}
   else if(a==='v-exp-cli')expCli();
   else if(a==='v-imp')pickFile();
