@@ -54,7 +54,10 @@ export function enLetras(n) {
 /* ---------- XML UBL 2.1 de la boleta (tipo 03) ---------- */
 const sigBlock = (e) => `<cac:Signature><cbc:ID>IDSignKC</cbc:ID><cac:SignatoryParty><cac:PartyIdentification><cbc:ID>${x(e.ruc)}</cbc:ID></cac:PartyIdentification><cac:PartyName><cbc:Name><![CDATA[${e.razon_social}]]></cbc:Name></cac:PartyName></cac:SignatoryParty><cac:DigitalSignatureAttachment><cac:ExternalReference><cbc:URI>#SignatureKC</cbc:URI></cac:ExternalReference></cac:DigitalSignatureAttachment></cac:Signature>`;
 const NS_UBL = `xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ds="${NS_DS}" xmlns:ext="urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2"`;
+/* transferencia a título gratuito: total 0, valor referencial con tributo 9996 GRA (afectación 37 inafecto / 21 exonerado) */
+const GRA = { id: "9996", name: "GRA", type: "FRE" };
 export function boletaXml(e, b) {
+  if (b.tipo === "Gratuito") return boletaGratuitaXml(e, b);
   const t = TRIB[b.afectacion] || TRIB.Inafecto, tot = m2(b.total), P = 'currencyID="PEN"';
   const tax = (pct) => `<cac:TaxTotal><cbc:TaxAmount ${P}>0.00</cbc:TaxAmount><cac:TaxSubtotal><cbc:TaxableAmount ${P}>${tot}</cbc:TaxableAmount><cbc:TaxAmount ${P}>0.00</cbc:TaxAmount><cac:TaxCategory>${pct ? `<cbc:Percent>0</cbc:Percent><cbc:TaxExemptionReasonCode>${t.af}</cbc:TaxExemptionReasonCode>` : ""}<cac:TaxScheme><cbc:ID>${t.id}</cbc:ID><cbc:Name>${t.name}</cbc:Name><cbc:TaxTypeCode>${t.type}</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>`;
   return `<?xml version="1.0" encoding="UTF-8"?>\n<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" ${NS_UBL}>` +
@@ -72,6 +75,27 @@ export function boletaXml(e, b) {
     tax(true) +
     `<cac:Item><cbc:Description><![CDATA[${b.prod_descripcion} - ${b.lote_texto}]]></cbc:Description><cac:SellersItemIdentification><cbc:ID>${x(b.prod_codigo)}</cbc:ID></cac:SellersItemIdentification></cac:Item>` +
     `<cac:Price><cbc:PriceAmount ${P}>${tot}</cbc:PriceAmount></cac:Price></cac:InvoiceLine></Invoice>`;
+}
+
+function boletaGratuitaXml(e, b) {
+  const ref = m2(b.valor_ref || 0), cero = m2(0), P = 'currencyID="PEN"', af = b.afectacion === "Exonerado" ? "21" : "37";
+  const tax = (pct) => `<cac:TaxTotal><cbc:TaxAmount ${P}>0.00</cbc:TaxAmount><cac:TaxSubtotal><cbc:TaxableAmount ${P}>${ref}</cbc:TaxableAmount><cbc:TaxAmount ${P}>0.00</cbc:TaxAmount><cac:TaxCategory>${pct ? `<cbc:Percent>0</cbc:Percent><cbc:TaxExemptionReasonCode>${af}</cbc:TaxExemptionReasonCode>` : ""}<cac:TaxScheme><cbc:ID>${GRA.id}</cbc:ID><cbc:Name>${GRA.name}</cbc:Name><cbc:TaxTypeCode>${GRA.type}</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" ${NS_UBL}>` +
+    `<ext:UBLExtensions><ext:UBLExtension><ext:ExtensionContent></ext:ExtensionContent></ext:UBLExtension></ext:UBLExtensions>` +
+    `<cbc:UBLVersionID>2.1</cbc:UBLVersionID><cbc:CustomizationID>2.0</cbc:CustomizationID><cbc:ID>${docId(b)}</cbc:ID>` +
+    `<cbc:IssueDate>${b.fecha_emision}</cbc:IssueDate><cbc:IssueTime>${limaTime(b.created_at)}</cbc:IssueTime><cbc:DueDate>${b.fecha_emision}</cbc:DueDate>` +
+    `<cbc:InvoiceTypeCode listID="0101">03</cbc:InvoiceTypeCode><cbc:Note languageLocaleID="1000"><![CDATA[${enLetras(0)}]]></cbc:Note>` +
+    `<cbc:Note languageLocaleID="1002"><![CDATA[TRANSFERENCIA GRATUITA DE UN BIEN Y/O SERVICIO PRESTADO GRATUITAMENTE]]></cbc:Note><cbc:Note><![CDATA[${b.comentario}]]></cbc:Note>` +
+    `<cbc:DocumentCurrencyCode>PEN</cbc:DocumentCurrencyCode><cbc:LineCountNumeric>1</cbc:LineCountNumeric>` + sigBlock(e) +
+    `<cac:AccountingSupplierParty><cac:Party><cac:PartyIdentification><cbc:ID schemeID="6">${x(e.ruc)}</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:RegistrationName><![CDATA[${e.razon_social}]]></cbc:RegistrationName><cac:RegistrationAddress><cbc:AddressTypeCode>0000</cbc:AddressTypeCode><cac:AddressLine><cbc:Line><![CDATA[${e.direccion}]]></cbc:Line></cac:AddressLine></cac:RegistrationAddress></cac:PartyLegalEntity></cac:Party></cac:AccountingSupplierParty>` +
+    `<cac:AccountingCustomerParty><cac:Party><cac:PartyIdentification><cbc:ID schemeID="${b.cli_tipo_doc === "RUC" ? "6" : "1"}">${x(b.cli_num_doc)}</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:RegistrationName><![CDATA[${b.cli_nombre}]]></cbc:RegistrationName><cac:RegistrationAddress><cac:AddressLine><cbc:Line><![CDATA[${b.cli_direccion} - ${b.cli_distrito} - ${b.cli_provincia} - ${b.cli_departamento}]]></cbc:Line></cac:AddressLine></cac:RegistrationAddress></cac:PartyLegalEntity></cac:Party></cac:AccountingCustomerParty>` +
+    tax(false) +
+    `<cac:LegalMonetaryTotal><cbc:LineExtensionAmount ${P}>${cero}</cbc:LineExtensionAmount><cbc:TaxInclusiveAmount ${P}>${cero}</cbc:TaxInclusiveAmount><cbc:PayableAmount ${P}>${cero}</cbc:PayableAmount></cac:LegalMonetaryTotal>` +
+    `<cac:InvoiceLine><cbc:ID>1</cbc:ID><cbc:InvoicedQuantity unitCode="NIU">1</cbc:InvoicedQuantity><cbc:LineExtensionAmount ${P}>${ref}</cbc:LineExtensionAmount>` +
+    `<cac:PricingReference><cac:AlternativeConditionPrice><cbc:PriceAmount ${P}>${ref}</cbc:PriceAmount><cbc:PriceTypeCode>02</cbc:PriceTypeCode></cac:AlternativeConditionPrice></cac:PricingReference>` +
+    tax(true) +
+    `<cac:Item><cbc:Description><![CDATA[${b.prod_descripcion} - ${b.lote_texto}]]></cbc:Description><cac:SellersItemIdentification><cbc:ID>${x(b.prod_codigo)}</cbc:ID></cac:SellersItemIdentification></cac:Item>` +
+    `<cac:Price><cbc:PriceAmount ${P}>${cero}</cbc:PriceAmount></cac:Price></cac:InvoiceLine></Invoice>`;
 }
 
 /* ---------- Resumen diario para dar de baja boletas (estado 3) ---------- */
@@ -179,6 +203,8 @@ async function avisar(db, key, titulo, cuerpo) {
 async function enviarBoleta(db, emp, cert, env, id, quien) {
   const { data: b } = await db.from("vb_boletas").select("*").eq("id", id).single();
   if (!b) throw new Error("Boleta no encontrada");
+  // boleta anterior (ya emitida en SUNAT antes de este sistema): nunca se reenvía
+  if (b.externa || b.estado_sunat === "Externa") return { estado: "Externa", mensaje: "Boleta anterior: ya está en SUNAT, no se reenvía" };
   if (b.sunat_entorno === env && ["Aceptada", "Observada"].includes(b.estado_sunat)) return { estado: b.estado_sunat, mensaje: "Ya estaba enviada" };
   const nombre = `${emp.ruc}-03-${docId(b)}`, f = firmar(boletaXml(emp, b), cert);
   const xmlPath = await guardar(db, `${env}/xml/${nombre}.xml`, f.xml, "application/xml");
@@ -203,7 +229,7 @@ async function enviarBoleta(db, emp, cert, env, id, quien) {
 /* tarea diaria: 1) pendientes, 2) bajas de anuladas, 3) consulta de tickets */
 async function diario(db, emp, cert, env, quien) {
   const res = { enviadas: 0, bajas: 0, tickets: 0, errores: [] };
-  const { data: pend } = await db.from("vb_boletas").select("id,estado_sunat,sunat_entorno,anulada").or(`estado_sunat.eq.Pendiente,sunat_entorno.is.null,sunat_entorno.neq.${env}`).neq("estado_sunat", "Rechazada").order("correlativo").limit(200);
+  const { data: pend } = await db.from("vb_boletas").select("id,estado_sunat,sunat_entorno,anulada").or(`estado_sunat.eq.Pendiente,sunat_entorno.is.null,sunat_entorno.neq.${env}`).not("estado_sunat", "in", "(Rechazada,Externa)").order("correlativo").limit(200);
   for (const b of pend || []) {
     if (b.anulada && !b.sunat_entorno) continue; // anulada antes de enviarse: no se envía; no necesita baja
     try { await enviarBoleta(db, emp, cert, env, b.id, quien); res.enviadas++; } catch (e) { res.errores.push(String(e.message || e)); }

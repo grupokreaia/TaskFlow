@@ -34,14 +34,14 @@ function opts(sel,ph){
 /* campo «Empresa» para los Ajustes de otros apartados: elegir y el RUC se carga solo */
 function field(p,c){
   c=c||{};const cur=get(c.empresaId)||porRuc(c.ruc)||principal();
-  if(!activas().length)return `<div class="fld full"><label>${req('Empresa')}</label><div class="note warn" style="margin:0">Aún no hay empresas registradas. <button type="button" class="btn sm" data-act="em-go">Ir a Empresas</button></div><div class="err" id="e-${p}-empsel"></div><input type="hidden" id="${p}-empsel" value=""></div>`;
+  if(!activas().length)return `<div class="fld full"><label>${req('Empresa')}</label><div class="note warn" style="margin:0">Aún no hay empresas registradas.${isAdmin()?' <button type="button" class="btn sm" data-act="em-go">Ir a Empresas</button>':' Pide al administrador que la registre en Empresas.'}</div><div class="err" id="e-${p}-empsel"></div><input type="hidden" id="${p}-empsel" value=""></div>`;
   return fld(p+'-empsel',req('Empresa'),`<select id="${p}-empsel" data-emp="1">${opts(cur&&cur.id)}</select>`,'Viene del apartado Empresas.',true)+
    fld(p+'-empruc','RUC (viene de Empresas)',`<input id="${p}-empruc" value="${esc(cur?cur.ruc:'')}" readonly tabindex="-1" style="background:var(--bg2,#f1f3f2);color:var(--ink2)">`);
 }
 /* lee el campo; si falta marca el error y devuelve null */
 function pick(p){
   const e=get(gv(p+'-empsel'));
-  if(!e||e.activa===false){setErr(p+'-empsel','Elige la empresa (se registra en el apartado Empresas).');return null}
+  if(!e||e.activa===false){setErr(p+'-empsel','Elige la empresa (la registra el administrador en Empresas).');return null}
   return {empresaId:e.id,empresa:e.nombre,ruc:e.ruc};
 }
 /* al cambiar los datos de una empresa, se actualizan los Ajustes que la usan */
