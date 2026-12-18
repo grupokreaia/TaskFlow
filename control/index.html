@@ -636,6 +636,7 @@ function buildAlerts(C){
   const PR=S.proyectos.filter(p=>!p.prueba),PRID=new Set(PR.map(p=>p.id)),ESC=S.escrituras.filter(e=>!e.proyectoId||PRID.has(e.proyectoId));
   const A=[],cfg=S.cfg,py=periodYear();
   const add=(sev,t,d,go)=>A.push({sev,t,d,go});
+  S.proyectos.forEach(p=>{if(!p.empresaId)add('a',p.nombre+': falta asociarlo a una empresa','Edita el proyecto y elige a qué empresa pertenece.',{edit:{k:'p',id:p.id}})});
   C.lotProjs.forEach(p=>{
     const m=C.M[p.id];
     if(!m.total)add('a',p.nombre+': falta el total de lotes','Sin el total no se calculan los lotes pendientes.',{tab:'lotes'});
@@ -2471,7 +2472,7 @@ function tProyectos(){
   const head=`<div class="toolbar"><span class="hint">Lista de proyectos: nombre, tipo, fecha de adquisición, importe, modalidad y observaciones.</span><button class="btn primary" data-act="new-p">Nuevo proyecto</button></div>`;
   if(!S.proyectos.length)return emptyProy();
   const rows=S.proyectos.slice().sort((a,b)=>(num(a.orden)||99)-(num(b.orden)||99)||cmpTxt(a.nombre,b.nombre)).map((p,i)=>`<tr>
-    <td class="n">${i+1}</td><td class="wrap"><b>${esc(p.nombre)}</b>${p.prueba?' <span class="pill m">Prueba</span>':''}${esLote(p)&&ldet(p).length!==(num(p.lotesTotal)||0)?'<span class="small warn">Falta registrar los lotes ('+ldet(p).length+' de '+nf(num(p.lotesTotal)||0)+')</span>':''}</td><td class="wrap">${esc(tipoTxt(p))}</td>
+    <td class="n">${i+1}</td><td class="wrap"><b>${esc(p.nombre)}</b>${p.prueba?' <span class="pill m">Prueba</span>':''}<span class="small">${window.EMP&&EMP.get(p.empresaId)?esc(EMP.get(p.empresaId).nombre):'<span class="warn">Sin empresa</span>'}</span>${esLote(p)&&ldet(p).length!==(num(p.lotesTotal)||0)?'<span class="small warn">Falta registrar los lotes ('+ldet(p).length+' de '+nf(num(p.lotesTotal)||0)+')</span>':''}</td><td class="wrap">${esc(tipoTxt(p))}</td>
     <td class="n">${money(p.importe,p.moneda)}${p.monedaConfirmada===true?'':'<span class="small warn">moneda sin confirmar</span>'}</td>
     <td class="act">${detBtn('p',p.id)}</td></tr>`).join('');
   const T=C.T;
@@ -2860,7 +2861,10 @@ function openProyecto(id){
   const p=id?S.C.projById[id]:{tipos:[],moneda:'PEN',modalidad:'contado',anioInicio:'',monedaConfirmada:false};
   const has=t=>(p.tipos||[]).includes(t);
   S.pLotes=ldet(p).map(x=>({...x}));
+  const adm=!!(S.t.who&&S.t.who.admin),lockEmp=!!(id&&p.empresaId&&!adm);
   const body=
+   (lockEmp?fld('p-empsel','Empresa',`<select id="p-empsel" disabled>${window.EMP?EMP.opts(p.empresaId):''}</select>`,'Ya está definida. Solo el administrador puede cambiarla.',true)
+     :(window.EMP?EMP.field('p',{empresaId:p.empresaId}):'')+(id&&!p.empresaId?'<p class="note warn full" style="grid-column:1/-1;margin:0">Este proyecto aún no tiene empresa: elígela para guardarlo.'+(adm?'':' Una vez guardada, solo el administrador podrá cambiarla.')+'</p>':''))+
    fld('p-nombre','Nombre del proyecto',`<input id="p-nombre" value="${esc(p.nombre||'')}" autocomplete="off">`,'',true)+
    `<div class="fld full"><div class="lbrow"><span class="lb">Tipo de proyecto</span>${qBtn("Tipo de proyecto",HELPD["Tipo de proyecto"])}</div><div class="checks" id="p-tipos">${TIPOS.map(t=>`<label><input type="checkbox" value="${t}" ${has(t)?'checked':''}>${t}</label>`).join('')}</div><div class="err" id="e-p-tipos" role="alert"></div></div>`+
    fld('p-tipoOtro','Otro tipo (detallar)',`<input id="p-tipoOtro" value="${esc(p.tipoOtro||'')}">`,'Solo si marcaste "Otros".',true)+
@@ -2887,6 +2891,8 @@ function openProyecto(id){
 }
 function saveProyecto(){
   clearErrs();let ok=true;const id=$('#mf').dataset.id;
+  const p0=id?S.C.projById[id]:null,lockEmp=!!(p0&&p0.empresaId&&!(S.t.who&&S.t.who.admin));
+  const em=lockEmp?{empresaId:p0.empresaId}:(window.EMP?EMP.pick('p'):null);if(!em)ok=false;
   const nombre=gv('p-nombre');
   if(!nombre){setErr('p-nombre','Escribe el nombre del proyecto.');ok=false}
   else if(S.proyectos.some(p=>p.id!==id&&p.nombre.trim().toLowerCase()===nombre.toLowerCase())){setErr('p-nombre','Ya existe un proyecto con ese nombre.');ok=false}
@@ -2909,7 +2915,7 @@ function saveProyecto(){
   const prev=id?S.C.projById[id]:{ventasAnio:{},sinDesglose:0,orden:S.proyectos.length+1};
   const data={...prev,nombre,tipos,tipoOtro:tipos.includes('Otros')?gv('p-tipoOtro'):'',fechaAdq:fecha,anioAdq:anio,importe:imp,moneda:gv('p-moneda'),monedaConfirmada:$('#p-mc').checked,
     modalidad:mod,modalidadDetalle:mod==='otro'?gv('p-modalidadDetalle'):'',departamento:gv('p-departamento'),provincia:gv('p-provincia'),distrito:gv('p-distrito'),referencia:gv('p-referencia'),
-    lotesTotal:lot?tot:(tot==null?0:tot),anioInicio:num(gv('p-anioInicio'))||anio,pendienteRegistro:$('#p-reg').checked,lotesDetalle:(S.pLotes||[]).map(x=>({t:x.t,z:x.z,l:x.l})),obs:gv('p-obs'),obsLotes:gv('p-obsLotes'),prueba:$('#p-prueba')?$('#p-prueba').checked:!!(prev&&prev.prueba)};
+    lotesTotal:lot?tot:(tot==null?0:tot),anioInicio:num(gv('p-anioInicio'))||anio,pendienteRegistro:$('#p-reg').checked,lotesDetalle:(S.pLotes||[]).map(x=>({t:x.t,z:x.z,l:x.l})),obs:gv('p-obs'),obsLotes:gv('p-obsLotes'),prueba:$('#p-prueba')?$('#p-prueba').checked:!!(prev&&prev.prueba),empresaId:em.empresaId};
   delete data.id;
   persist(()=>Store.set(COLS.proyectos,id||newId('p_'),data),id?'Proyecto actualizado':'Proyecto agregado');
 }
