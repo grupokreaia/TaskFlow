@@ -452,13 +452,13 @@ function lotOpts(pid,cid,sel){
 function openEmit(d){
   if(!V.emp){toast(isAdmin()?'Primero completa los datos de la empresa.':'Falta que el administrador complete los datos de la empresa.');return}
   d=d||{};const h=hoy();
-  const act=V.proy.filter(p=>p.activo&&S.proyectos.some(x=>x.id===p.proyecto_id));
-  if(!act.length){toast('Primero configura un proyecto para la venta (Proyectos y lotes › Lotes y clientes).');return}
-  const c=cliFromTxt(d.cli);
-  const dl=V.cli.filter(x=>x.activo).sort((a,b)=>cmpTxt(a.nombres,b.nombres)).map(x=>`<option value="${esc(cliOpt(x))}">`).join('');
+  const act=emitProys();
+  if(!act.length){toast('No hay proyectos activos de la empresa de las boletas (Proyectos y lotes › Lotes y clientes).');return}
+  const c=cliBy(d.cli);
   const po='<option value="">Elige el proyecto</option>'+act.map(p=>`<option value="${p.proyecto_id}" ${d.pid===p.proyecto_id?'selected':''}>${esc(projName(p.proyecto_id))} (${esc(p.codigo)})</option>`).join('');
-  const body=fld('ve-cli',req('Cliente'),`<input id="ve-cli" list="ve-dl" value="${esc(d.cli||'')}" placeholder="Escribe DNI o nombre" autocomplete="off"><datalist id="ve-dl">${dl}</datalist>`,'<span id="h-ve-cli"></span> <span class="small">Solo aparecen los lotes vinculados al cliente en Proyectos y lotes › Lotes y clientes.</span> <button type="button" class="btn sm" data-act="v-go-lyc">Vincular cliente y lote</button>',true)+
-   fld('ve-proy',req('Proyecto'),`<select id="ve-proy">${po}</select>`)+
+  const body=fld('ve-proy',req('Proyecto'),`<select id="ve-proy">${po}</select>`,'Solo los proyectos de la empresa elegida en «Datos de la empresa».',true)+
+   fld('ve-cliq','Buscar cliente',`<input id="ve-cliq" type="search" value="${esc(d.cliq||'')}" placeholder="Escribe DNI o parte del nombre" autocomplete="off">`,'Filtra la lista de abajo.')+
+   fld('ve-cli',req('Cliente'),`<select id="ve-cli">${cliOptsProy(d.pid,d.cliq,d.cli)}</select>`,'<span id="h-ve-cli"></span> <span class="small">Solo los clientes con lote en este proyecto.</span> <button type="button" class="btn sm" data-act="v-go-lyc">Vincular cliente y lote</button>')+
    fld('ve-lot',req('Lote'),`<select id="ve-lot">${lotOpts(d.pid,c&&c.id,d.lot)}</select>`)+
    fld('ve-cuota',req('Cuota que paga'),`<select id="ve-cuota" disabled><option value="">Primero elige el lote</option></select>`,'<span id="h-ve-cuota">Sale del cronograma del lote (Cobranza).</span>')+
    fld('ve-monto',req('Monto del abono (S/)'),`<input id="ve-monto" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(d.monto||'')}" data-auto="${d.monto?'0':'1'}">`,'<span id="h-ve-monto"></span>')+
@@ -469,12 +469,28 @@ function openEmit(d){
   openModal('Nueva boleta',`<p class="hint" style="grid-column:1/-1;margin:0">Todos los campos son obligatorios. Lo demás (serie, número, producto, local, comentarios) se completa solo.</p>`+body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Revisar boleta</button>`);
   $('#mf').dataset.kind='ve';emitSync();
 }
-function emitDraft(){return {cli:gv('ve-cli'),pid:gv('ve-proy'),lot:gv('ve-lot'),monto:gv('ve-monto'),fab:gv('ve-fab'),op:U(gv('ve-op')),fem:gv('ve-fem'),dup:$('#ve-dup')&&$('#ve-dup').checked,cuota:gv('ve-cuota')}}
+/* proyectos para emitir: activos y de la empresa de las boletas */
+function emitProys(){
+  const em=window.EMP&&V.emp&&EMP.porRuc(V.emp.ruc);
+  return V.proy.filter(p=>p.activo&&S.proyectos.some(x=>x.id===p.proyecto_id&&(!em||!x.empresaId||x.empresaId===em.id)))
+    .sort((a,b)=>cmpTxt(projName(a.proyecto_id),projName(b.proyecto_id)));
+}
+/* clientes con lote (no vendido) en el proyecto, filtrados por lo que se escriba */
+function cliOptsProy(pid,q,sel){
+  if(!pid)return '<option value="">Primero elige el proyecto</option>';
+  const ids=new Set(V.lot.filter(l=>l.proyecto_id===pid&&l.cliente_id&&l.estado!=='Vendido').map(l=>l.cliente_id));
+  const t=String(q||'').trim().toLowerCase();
+  const L=V.cli.filter(c=>ids.has(c.id)&&c.activo&&(!t||c.num_doc.includes(t)||c.nombres.toLowerCase().includes(t))).sort((a,b)=>cmpTxt(a.nombres,b.nombres));
+  if(!L.length)return `<option value="">${ids.size?'Ningún cliente coincide':'Este proyecto no tiene clientes con lote'}</option>`;
+  if(L.length===1&&t)sel=L[0].id;
+  return (L.length>1||!t?'<option value="">Elige el cliente ('+L.length+')</option>':'')+L.map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${esc(c.num_doc)} · ${esc(c.nombres)}</option>`).join('');
+}
+function emitDraft(){return {cliq:gv('ve-cliq'),cli:gv('ve-cli'),pid:gv('ve-proy'),lot:gv('ve-lot'),monto:gv('ve-monto'),fab:gv('ve-fab'),op:U(gv('ve-op')),fem:gv('ve-fem'),dup:$('#ve-dup')&&$('#ve-dup').checked,cuota:gv('ve-cuota')}}
 function emitSync(changed){
-  const c=cliFromTxt(gv('ve-cli')),hc=$('#h-ve-cli');
+  if(changed==='ve-proy'||changed==='ve-cliq'){const sc=$('#ve-cli');sc.innerHTML=cliOptsProy(gv('ve-proy'),gv('ve-cliq'),gv('ve-cli'));if(changed==='ve-cliq')changed='ve-cli'}
+  const c=cliBy(gv('ve-cli')),hc=$('#h-ve-cli');
   if(hc)hc.innerHTML=c?(c.tiene_conyuge?'Cónyuge: '+esc(c.conyuge_nombre):'')+'':'';
   if(changed==='ve-cli'||changed==='ve-proy'){const pid=gv('ve-proy');
-    if(changed==='ve-cli'&&c&&!pid){const mine=V.lot.filter(l=>l.cliente_id===c.id&&l.estado!=='Vendido'&&V.proy.some(p=>p.proyecto_id===l.proyecto_id&&p.activo));if(mine.length===1){$('#ve-proy').value=mine[0].proyecto_id}}
     $('#ve-lot').innerHTML=lotOpts(gv('ve-proy'),c&&c.id,gv('ve-lot'))}
   const l=V.lot.find(x=>x.id===gv('ve-lot')),hm=$('#h-ve-monto');
   cuotaSync(l,changed);
@@ -532,8 +548,8 @@ const pagBol=lid=>V.bol.filter(b=>b.lote_id===lid&&!b.anulada).reduce((a,b)=>a+N
 /* pagado del lote = lo pagado antes de este sistema + boletas no anuladas */
 const abonado=lid=>{const l=V.lot.find(x=>x.id===lid);return (l?Number(l.pagado_previo||0):0)+pagBol(lid)};
 function emitCheck(){
-  clearErrs();let ok=true;const d=emitDraft(),h=hoy(),c=cliFromTxt(d.cli),m=num(d.monto);
-  if(!d.cli){setErr('ve-cli','Elige el cliente.');ok=false}else if(!c){setErr('ve-cli','Elige un cliente de la lista o créalo.');ok=false}else if(!c.activo){setErr('ve-cli','El cliente está inactivo.');ok=false}
+  clearErrs();let ok=true;const d=emitDraft(),h=hoy(),c=cliBy(d.cli),m=num(d.monto);
+  if(!d.cli||!c){setErr('ve-cli','Elige el cliente de la lista.');ok=false}else if(!c.activo){setErr('ve-cli','El cliente está inactivo.');ok=false}
   if(!d.pid){setErr('ve-proy','Elige el proyecto.');ok=false}
   if(!d.lot){setErr('ve-lot','Elige el lote.');ok=false}
   if(!(m>0)){setErr('ve-monto','Escribe un monto mayor que 0.');ok=false}else if(Math.round(m*100)!==Math.round(m*100*1e6)/1e6){setErr('ve-monto','Usa como máximo dos decimales.');ok=false}
@@ -550,7 +566,7 @@ function emitCheck(){
 }
 /* arma la boleta tal como saldrá (sin número: se asigna al emitir) */
 function draftBoleta(d){
-  const c=cliFromTxt(d.cli),l=V.lot.find(x=>x.id===d.lot),p=vpOf(d.pid),e=V.emp,u=S.t&&S.t.who;
+  const c=cliBy(d.cli),l=V.lot.find(x=>x.id===d.lot),p=vpOf(d.pid),e=V.emp,u=S.t&&S.t.who;
   return {serie:e.serie,correlativo:null,fecha_emision:d.fem,cli_tipo_doc:c.tipo_doc,cli_num_doc:c.num_doc,cli_nombre:c.nombres,cli_direccion:c.direccion,cli_distrito:c.distrito,cli_provincia:c.provincia,cli_departamento:c.departamento,
    proyecto_id:d.pid,prod_codigo:p.codigo,prod_descripcion:p.descripcion,local:p.local,lote_texto:'VENTA DE LOTE NRO '+l.numero+(l.manzana?' MZ '+l.manzana:''),total:num(d.monto),afectacion:e.afectacion,
    comentario:'EL ABONO SE REALIZÓ EL '+fdate(d.fab)+' NRO OP '+d.op+(c.tiene_conyuge?' CÓNYUGE: '+c.conyuge_nombre+' DNI: '+c.conyuge_dni:''),emitido_nombre:(u&&u.name)||'Usuario',estado_sunat:'Pendiente',lote_id:d.lot,cuota_nro:d.cuota||null,cuota_hasta:d.cb?d.cb.hasta:null,cuota_total:d.cuotaN||null,cuota_adelanto:d.cb?d.cb.adel:null};
@@ -572,7 +588,7 @@ function previewEmit(d){
 }
 async function doEmit(btn){
   const d=V.draft;if(!d)return;btn.disabled=true;btn.textContent='Emitiendo…';
-  const c=cliFromTxt(d.cli);
+  const c=cliBy(d.cli);
   const r=await sb.rpc('vb_emitir',{p_cliente:c.id,p_lote:d.lot,p_monto:num(d.monto),p_fecha_abono:d.fab,p_nro_op:d.op,p_fecha_emision:d.fem,...(d.cuota?{p_cuota:d.cuota}:{})});
   if(r.error){btn.disabled=false;btn.textContent='Emitir boleta';toast(r.error.code==='42501'?'No tienes permiso para emitir.':(r.error.message||'No se pudo emitir.'));return}
   const b=Array.isArray(r.data)?r.data[0]:r.data;V.draft=null;
@@ -1063,7 +1079,7 @@ document.addEventListener('input',ev=>{
   if(t.id==='v-doc'){t.value=t.value.replace(/\D/g,'');cliSync()}
   if(t.id==='v-tel'||t.id==='v-cdni'||t.id==='vx-ruc'||t.id==='vx-tel')t.value=t.value.replace(/\D/g,'');
   if(t.id==='ve-monto')t.dataset.auto='0';
-  if(f.dataset.kind==='ve')emitSync(t.id==='ve-cli'?'ve-cli':t.id==='ve-monto'?'ve-monto':'');
+  if(f.dataset.kind==='ve')emitSync(t.id==='ve-cliq'?'ve-cliq':t.id==='ve-monto'?'ve-monto':'');
   if(f.dataset.kind==='vq')cronPrev();
   const e=$('#e-'+t.id);if(e&&e.textContent)e.textContent='';
 });
