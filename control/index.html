@@ -591,9 +591,11 @@ const adqTxt=p=>p.fechaAdq?fdate(p.fechaAdq):(p.anioAdq?String(p.anioAdq):'');
 
 function compute(){
   const cfg=S.cfg,yrs=years();
+  /* los proyectos marcados «de prueba» no entran en reportes ni cálculos */
+  const PR=S.proyectos.filter(p=>!p.prueba),PRID=new Set(PR.map(p=>p.id)),ESC=S.escrituras.filter(e=>!e.proyectoId||PRID.has(e.proyectoId));
   const projById={};S.proyectos.forEach(p=>projById[p.id]=p);
   const pName=id=>projById[id]?projById[id].nombre:'(proyecto eliminado)';
-  const esc=S.escrituras.map(e=>{const l=parseLotes(e.lotes);const imp=num(e.importe)||0;return {...e,_l:l,_n:l.length,_imp:imp,_pl:l.length?imp/l.length:null}});
+  const esc=ESC.map(e=>{const l=parseLotes(e.lotes);const imp=num(e.importe)||0;return {...e,_l:l,_n:l.length,_imp:imp,_pl:l.length?imp/l.length:null}});
   esc.sort((a,b)=>cmpTxt(a.fecha,b.fecha)||cmpTxt(pName(a.proyectoId),pName(b.proyectoId))||cmpTxt(a.nroEscritura||'',b.nroEscritura||'')||cmpTxt(zonaTxt(a),zonaTxt(b))||cmpTxt(a._l[0],b._l[0]));
   const seen={};
   const key=(e,l)=>e.proyectoId+'|'+zonaKey(e)+'|'+l;
@@ -608,17 +610,17 @@ function compute(){
     byProj[id].forEach(e=>{e._dev=(avg&&e._pl!=null&&lots>=4)?e._pl/avg-1:null});
   });
   const M={};
-  S.proyectos.forEach(p=>{
+  PR.forEach(p=>{
     const le=byProj[p.id]||[];
     const byY={};yrs.forEach(y=>{byY[y]=0});let sin=0;
     le.forEach(e=>{const y=e.fecha?Number(String(e.fecha).slice(0,4)):null;if(y!=null&&y in byY)byY[y]+=e._n;else sin+=e._n});
     const sumY=yrs.reduce((a,y)=>a+byY[y],0),total=num(p.lotesTotal)||0,vend=sumY+sin;
     M[p.id]={vend,total,pend:total-vend,avance:total?vend/total:0,sumY,sin,byY,escN:vend,escImp:le.reduce((a,e)=>a+e._imp,0)};
   });
-  const lotProjs=S.proyectos.filter(esLote);
-  const T={proy:S.proyectos.length,
-    invPEN:S.proyectos.filter(p=>p.moneda!=='USD').reduce((a,p)=>a+(num(p.importe)||0),0),
-    invUSD:S.proyectos.filter(p=>p.moneda==='USD').reduce((a,p)=>a+(num(p.importe)||0),0),
+  const lotProjs=PR.filter(esLote);
+  const T={proy:PR.length,
+    invPEN:PR.filter(p=>p.moneda!=='USD').reduce((a,p)=>a+(num(p.importe)||0),0),
+    invUSD:PR.filter(p=>p.moneda==='USD').reduce((a,p)=>a+(num(p.importe)||0),0),
     total:lotProjs.reduce((a,p)=>a+M[p.id].total,0),vend:lotProjs.reduce((a,p)=>a+M[p.id].vend,0),
     escN:esc.reduce((a,e)=>a+e._n,0),escImp:esc.reduce((a,e)=>a+e._imp,0)};
   T.pend=T.total-T.vend;T.avance=T.total?T.vend/T.total:0;T.pl=T.escN?T.escImp/T.escN:0;
@@ -631,6 +633,7 @@ function compute(){
 }
 
 function buildAlerts(C){
+  const PR=S.proyectos.filter(p=>!p.prueba),PRID=new Set(PR.map(p=>p.id)),ESC=S.escrituras.filter(e=>!e.proyectoId||PRID.has(e.proyectoId));
   const A=[],cfg=S.cfg,py=periodYear();
   const add=(sev,t,d,go)=>A.push({sev,t,d,go});
   C.lotProjs.forEach(p=>{
@@ -642,7 +645,7 @@ function buildAlerts(C){
     const early=years().filter(y=>first&&y<first&&(m.byY[y]||0)>0);
     if(early.length)add('m',p.nombre+': ventas en años anteriores al inicio del proyecto','Hay escrituras en '+early.join(', ')+' y el proyecto empieza en '+first+'.',{tab:'escrituras'});
   });
-  S.proyectos.forEach(p=>{
+  PR.forEach(p=>{
     if(!(p.tipos||[]).length)add('m',p.nombre+': falta el tipo de proyecto','Marca al menos una opción.',{edit:{k:'p',id:p.id}});
     if(!(num(p.importe)>0))add('a',p.nombre+': falta el importe de la compra','',{edit:{k:'p',id:p.id}});
     if(!p.fechaAdq)add('m',p.nombre+': la fecha de adquisición tiene solo el año ('+(p.anioAdq||'sin dato')+')','La solicitud pide la fecha de adquisición. Regístrala completa.',{edit:{k:'p',id:p.id}});
@@ -658,7 +661,7 @@ function buildAlerts(C){
   C.esc.forEach(e=>{
     const nm=C.pName(e.proyectoId),ref=nm+(zonaTxt(e)?' · '+zonaTxt(e):'')+' · lote '+(e.lotes||'?');
     if(e._dup.length)add('c','Lote repetido: '+nm+(zonaTxt(e)?' · '+zonaTxt(e):'')+' · '+e._dup.join(', '),'Está registrado en más de una escritura (escritura del '+fdate(e.fecha)+').',{edit:{k:'e',id:e.id}});
-    {const P=S.proyectos.find(x=>x.id===e.proyectoId);
+    {const P=PR.find(x=>x.id===e.proyectoId);
      if(P&&ldet(P).length&&e._l.length===1&&!ldet(P).some(d=>lkey(d.t,d.z,d.l)===lkey(zonaTipo(e),e.mz,e._l[0])))add('m','Lote fuera de la lista del proyecto: '+ref,'Esa manzana o etapa y ese lote no están en los lotes registrados del proyecto. Corrígelo o actualiza la lista de lotes.',{edit:{k:'e',id:e.id}});}
     if(e._fuera)add('m','Escritura fuera del periodo: '+ref,'Fecha '+fdate(e.fecha)+'; el periodo es '+fdate(cfg.periodoDesde)+' al '+fdate(cfg.periodoHasta)+'.',{edit:{k:'e',id:e.id}});
     if(e._n===0)add('a','Escritura sin lotes válidos: '+ref,'',{edit:{k:'e',id:e.id}});
@@ -666,7 +669,7 @@ function buildAlerts(C){
     if(e._fechasDist)add('a','La escritura N.° '+e._nro+' de '+nm+' tiene fechas distintas','Los lotes de una misma escritura deben tener la misma fecha.',{edit:{k:'e',id:e.id}});
     if(e._dev!=null&&Math.abs(e._dev)>0.45)add('b','Precio por lote atípico: '+ref,money(e._pl,'PEN',0)+' por lote, '+(e._dev>0?'+':'')+Math.round(e._dev*100)+'% frente al promedio del proyecto. Verifica el importe.',{edit:{k:'e',id:e.id}});
   });
-  if(S.proyectos.length&&!S.escrituras.length)add('i','Sin escrituras en el periodo','La solicitud pide confirmar por escrito que no hubo ventas con escritura entre el '+fdate(cfg.periodoDesde)+' y el '+fdate(cfg.periodoHasta)+'.',{tab:'escrituras'});
+  if(PR.length&&!ESC.length)add('i','Sin escrituras en el periodo','La solicitud pide confirmar por escrito que no hubo ventas con escritura entre el '+fdate(cfg.periodoDesde)+' y el '+fdate(cfg.periodoHasta)+'.',{tab:'escrituras'});
   if(cfg.serviciosAplica&&!S.servicios.length)add('b','Servicios: indicaste que aplica, pero no hay servicios registrados','',{tab:'servicios'});
   A.sort((a,b)=>SEV[a.sev].o-SEV[b.sev].o);
   return A;
@@ -2468,7 +2471,7 @@ function tProyectos(){
   const head=`<div class="toolbar"><span class="hint">Lista de proyectos: nombre, tipo, fecha de adquisición, importe, modalidad y observaciones.</span><button class="btn primary" data-act="new-p">Nuevo proyecto</button></div>`;
   if(!S.proyectos.length)return emptyProy();
   const rows=S.proyectos.slice().sort((a,b)=>(num(a.orden)||99)-(num(b.orden)||99)||cmpTxt(a.nombre,b.nombre)).map((p,i)=>`<tr>
-    <td class="n">${i+1}</td><td class="wrap"><b>${esc(p.nombre)}</b>${esLote(p)&&ldet(p).length!==(num(p.lotesTotal)||0)?'<span class="small warn">Falta registrar los lotes ('+ldet(p).length+' de '+nf(num(p.lotesTotal)||0)+')</span>':''}</td><td class="wrap">${esc(tipoTxt(p))}</td>
+    <td class="n">${i+1}</td><td class="wrap"><b>${esc(p.nombre)}</b>${p.prueba?' <span class="pill m">Prueba</span>':''}${esLote(p)&&ldet(p).length!==(num(p.lotesTotal)||0)?'<span class="small warn">Falta registrar los lotes ('+ldet(p).length+' de '+nf(num(p.lotesTotal)||0)+')</span>':''}</td><td class="wrap">${esc(tipoTxt(p))}</td>
     <td class="n">${money(p.importe,p.moneda)}${p.monedaConfirmada===true?'':'<span class="small warn">moneda sin confirmar</span>'}</td>
     <td class="act">${detBtn('p',p.id)}</td></tr>`).join('');
   const T=C.T;
@@ -2876,7 +2879,8 @@ function openProyecto(id){
    fld('p-anioInicio','Año de inicio de ventas',`<input id="p-anioInicio" type="number" min="1980" max="2100" value="${esc(p.anioInicio||'')}">`)+
    `<div class="fld full"><label class="checks" style="gap:8px"><input type="checkbox" id="p-reg" ${p.pendienteRegistro?'checked':''} style="width:auto"><span>Hay escrituras firmadas que aún no están inscritas en Registros Públicos</span></label></div>`+
    fld('p-obs','Observaciones del proyecto',`<textarea id="p-obs">${esc(p.obs||'')}</textarea>`,'',true)+
-   fld('p-obsLotes','Observación del cuadro de lotes',`<textarea id="p-obsLotes">${esc(p.obsLotes||'')}</textarea>`,'',true);
+   fld('p-obsLotes','Observación del cuadro de lotes',`<textarea id="p-obsLotes">${esc(p.obsLotes||'')}</textarea>`,'',true)+
+   (S.t.who&&S.t.who.admin?`<div class="fld full"><label class="checks" style="gap:8px"><input type="checkbox" id="p-prueba" ${p.prueba?'checked':''} style="width:auto"><span><b>Proyecto de prueba</b> · no se usa en reportes ni cálculos (solo lo ve el administrador)</span></label></div>`:'');
   openModal(id?'Editar proyecto':'Nuevo proyecto',body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`,delButtons('p',id));
   $('#mf').dataset.kind='p';$('#mf').dataset.id=id||'';
   updateLotesSt();
@@ -2905,7 +2909,7 @@ function saveProyecto(){
   const prev=id?S.C.projById[id]:{ventasAnio:{},sinDesglose:0,orden:S.proyectos.length+1};
   const data={...prev,nombre,tipos,tipoOtro:tipos.includes('Otros')?gv('p-tipoOtro'):'',fechaAdq:fecha,anioAdq:anio,importe:imp,moneda:gv('p-moneda'),monedaConfirmada:$('#p-mc').checked,
     modalidad:mod,modalidadDetalle:mod==='otro'?gv('p-modalidadDetalle'):'',departamento:gv('p-departamento'),provincia:gv('p-provincia'),distrito:gv('p-distrito'),referencia:gv('p-referencia'),
-    lotesTotal:lot?tot:(tot==null?0:tot),anioInicio:num(gv('p-anioInicio'))||anio,pendienteRegistro:$('#p-reg').checked,lotesDetalle:(S.pLotes||[]).map(x=>({t:x.t,z:x.z,l:x.l})),obs:gv('p-obs'),obsLotes:gv('p-obsLotes')};
+    lotesTotal:lot?tot:(tot==null?0:tot),anioInicio:num(gv('p-anioInicio'))||anio,pendienteRegistro:$('#p-reg').checked,lotesDetalle:(S.pLotes||[]).map(x=>({t:x.t,z:x.z,l:x.l})),obs:gv('p-obs'),obsLotes:gv('p-obsLotes'),prueba:$('#p-prueba')?$('#p-prueba').checked:!!(prev&&prev.prueba)};
   delete data.id;
   persist(()=>Store.set(COLS.proyectos,id||newId('p_'),data),id?'Proyecto actualizado':'Proyecto agregado');
 }
@@ -3075,7 +3079,7 @@ async function exportXlsx(){
   put(sh,r,2,'LISTA DE PROYECTOS',{font:{sz:14,i:true,u:true},al:{h:'left',v:'center'}});sh.heights[r]=18.75;r++;
   put(sh,r,2,'-Cuadro Excel, que contenga la siguiente información: Nombre del Proyecto, tipo del Proyecto, fecha de adquisición, importe de la compra, modalidad de la compra, y alguna observación adicional que tenga conveniente indicarnos.',txt);sh.heights[r]=18.75;r+=2;
   ['ITEM','NOMBRE DEL PROYECTO','TIPO DE PROYECTO','FECHA DE ADQUISICIÓN','IMPORTE DE LA COMPRA','MODALIDAD DE COMPRA','OBSERVACIONES'].forEach((h,i)=>put(sh,r,2+i,h,hdr));sh.heights[r]=18.75;r++;
-  const plist=S.proyectos.slice().sort((a,b)=>(num(a.orden)||99)-(num(b.orden)||99)||cmpTxt(a.nombre,b.nombre));
+  const plist=S.proyectos.filter(p=>!p.prueba).sort((a,b)=>(num(a.orden)||99)-(num(b.orden)||99)||cmpTxt(a.nombre,b.nombre));
   plist.forEach((p,i)=>{
     const usd=p.moneda==='USD';
     put(sh,r,2,i+1,base);put(sh,r,3,p.nombre,base);put(sh,r,4,tipoTxt(p),base);
