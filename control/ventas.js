@@ -662,8 +662,22 @@ async function doEmit(btn){
   if(r.error){btn.disabled=false;btn.textContent='Emitir boleta';toast(r.error.code==='42501'?'No tienes permiso para emitir.':(r.error.message||'No se pudo emitir.'));return}
   const b=Array.isArray(r.data)?r.data[0]:r.data;V.draft=null;
   await loadAll();
-  openModal('Boleta emitida',`<div class="full" style="grid-column:1/-1;text-align:center"><p style="font-size:18px;margin:6px 0"><b class="mono">${esc(bolNum(b))}</b></p><p class="hint">Queda <b>Pendiente</b> de envío a SUNAT. Se enviará en el resumen diario.</p></div>`,
-   `<button type="button" class="btn" data-act="close">Cerrar</button><button type="button" class="btn" data-act="v-emit">Emitir otra</button><button type="button" class="btn primary" data-act="v-pdf" data-id="${b.id}">Descargar PDF</button>`);
+  emitida(b.id,'<p class="hint">Enviando a SUNAT…</p>',true);
+  /* se envía a SUNAT al momento para tener el XML y el CDR; si no responde, queda Pendiente y sale en el envío de la noche */
+  const s_=await sb.functions.invoke('vb-sunat',{body:{accion:'enviar',boleta_id:b.id}}).catch(e=>({error:e}));
+  await loadAll();
+  const x=V.bol.find(y=>y.id===b.id)||b,sd=(s_&&s_.data)||{};
+  const msg=s_&&s_.error?'No se pudo conectar con SUNAT. Queda <b>Pendiente</b> y se enviará en el envío de la noche (o con «Reintentar envío»).'
+    :'SUNAT: '+solPill(x)+(sd.mensaje?' <span class="small">'+esc(sd.mensaje)+'</span>':'');
+  if($('#mf')&&$('#mf').dataset.emit===b.id)emitida(b.id,'<p class="hint">'+msg+'</p>');
+}
+function emitida(id,msg,wait){
+  const b=V.bol.find(y=>y.id===id);if(!b)return;
+  openModal('Boleta emitida',`<div class="full" style="grid-column:1/-1;text-align:center"><p style="font-size:18px;margin:6px 0"><b class="mono">${esc(bolNum(b))}</b></p>${msg}</div>`,
+   `<button type="button" class="btn" data-act="close">Cerrar</button><button type="button" class="btn" data-act="v-emit">Emitir otra</button>`+
+   (wait?'':`${b.xml_path?`<button type="button" class="btn" data-act="v-xml" data-k="xml" data-id="${b.id}">Descargar XML</button>`:''}${b.cdr_path?`<button type="button" class="btn" data-act="v-xml" data-k="cdr" data-id="${b.id}">Descargar CDR</button>`:''}`)+
+   `<button type="button" class="btn primary" data-act="v-pdf" data-id="${b.id}">Descargar PDF</button>`);
+  $('#mf').dataset.emit=id;
 }
 function verBol(id){
   const b=V.bol.find(x=>x.id===id);if(!b)return;
@@ -674,7 +688,7 @@ function verBol(id){
 function bolActs(b){
   const est=b.anulada?'Anulada':b.estado_sunat,i=b.id;
   return `<div class="actions"><button type="button" class="btn" data-act="v-pdf" data-id="${i}">PDF A4</button><button type="button" class="btn" data-act="v-ticket" data-id="${i}">Ticket 80 mm</button>
-   <button type="button" class="btn" data-act="v-mail" data-id="${i}">Enviar email</button>${b.xml_path?`<button type="button" class="btn" data-act="v-xml" data-id="${i}">Descargar XML y CDR</button>`:''}
+   <button type="button" class="btn" data-act="v-mail" data-id="${i}">Enviar email</button>${b.xml_path?`<button type="button" class="btn" data-act="v-xml" data-k="xml" data-id="${i}">Descargar XML</button>`:''}${b.cdr_path?`<button type="button" class="btn" data-act="v-xml" data-k="cdr" data-id="${i}">Descargar CDR</button>`:''}
    ${!b.externa&&(est==='Pendiente'||est==='Rechazada')?`<button type="button" class="btn" data-act="v-retry" data-id="${i}">Reintentar envío</button>`:''}
    ${!b.anulada&&isAdmin()?`<button type="button" class="btn danger" data-act="v-anular" data-id="${i}">Anular</button>`:''}</div>`;
 }
@@ -692,9 +706,12 @@ async function sunatNow(btn){
   if(r.error){toast('No se pudo conectar con el envío a SUNAT. Se intentará de nuevo esta noche.');return}
   const d=r.data||{};await loadAll();toast(`Enviadas: ${d.enviadas||0} · bajas: ${d.bajas||0}${d.errores&&d.errores.length?' · con errores, revisa el detalle':''}`);
 }
-async function getXml(id){
+/* descarga el XML o el CDR (cada uno por separado) */
+async function getXml(id,cual){
   const b=V.bol.find(x=>x.id===id);if(!b)return;
-  for(const pth of [b.xml_path,b.cdr_path].filter(Boolean)){const r=await sb.storage.from('vb-docs').createSignedUrl(pth,120,{download:true});
+  const paths=cual==='cdr'?[b.cdr_path]:cual==='xml'?[b.xml_path]:[b.xml_path,b.cdr_path];
+  if(!paths.filter(Boolean).length){toast(cual==='cdr'?'Aún no hay CDR: SUNAT todavía no respondió.':'Aún no hay XML: la boleta no se ha enviado a SUNAT.');return}
+  for(const pth of paths.filter(Boolean)){const r=await sb.storage.from('vb-docs').createSignedUrl(pth,120,{download:true});
     if(r.error){toast('No se pudo descargar el archivo.');return}const a=document.createElement('a');a.href=r.data.signedUrl;a.download='';document.body.appendChild(a);a.click();a.remove()}
 }
 /* email: descarga el PDF y abre el correo con el mensaje listo para adjuntarlo */
@@ -1203,7 +1220,7 @@ document.addEventListener('click',ev=>{
   else if(a==='v-exp-cob')expCob();
   else if(a==='v-exp-reg')expReg();
   else if(a==='v-mail')mailBol(id,b);
-  else if(a==='v-xml')getXml(id);
+  else if(a==='v-xml')getXml(id,b.dataset.k);
   else if(a==='v-retry')retry(id,b);
   else if(a==='v-sunat-now')sunatNow(b);
   else if(a==='v-anular')openAnular(id);
