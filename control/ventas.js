@@ -469,7 +469,7 @@ async function saveLot(){
   const cid=x.v&&x.v.cliente_id||null;est=cid?(est==='Vendido'?'Separado':est):'Disponible';
   const bols=x.v?V.bol.filter(b=>b.lote_id===x.v.id&&!b.anulada):[],pb=bols.reduce((a,b)=>a+aporte(b),0);
   /* lo pagado antes ya no se escribe aquí: se registra como boletas anteriores; se conserva el valor histórico si existía */
-  const prev=Number(x.v&&x.v.pagado_previo||0);
+  const prev=Number(x.v&&x.v.pagado_previo||0)+(x.v?sepIniDecl(x.v):0);
   if(precio>0&&prev+pb>precio+0.001){setErr('vl-precio','Lo ya pagado ('+money2(prev+pb)+') supera este precio.');ok=false}
   if(bols.length&&est==='Disponible'){setErr('vl-est','El lote ya tiene boletas: no puede volver a Disponible.');ok=false}
   if(bols.length&&cid&&bols.some(b=>b.cliente_id!==cid)){setErr('vl-cli','El lote ya tiene boletas de otro cliente.');ok=false}
@@ -698,7 +698,7 @@ function repartir(precio,cuotas,pagos){
     if(!pre&&x>0.001){const t=Math.min(ini,x);ini-=t;x-=t}});
   return cuotas.map((q,i)=>({q,aj:Math.round(Math.max(0,adj[i])*100)/100,pagada:i<fr||adj[i]<=0.001,pag:Math.round(pag[i]*100)/100}));
 }
-const pagosDe=(l,extra)=>[...(Number(l.pagado_previo)>0?[Number(l.pagado_previo)]:[]),...V.bol.filter(b=>b.lote_id===l.id&&!b.anulada).sort((a,b)=>String(a.fecha_emision).localeCompare(String(b.fecha_emision))||String(a.created_at).localeCompare(String(b.created_at))).map(b=>({m:aporte(b),pre:b.tipo==='Separacion'||b.tipo==='Inicial'})),...(extra!=null?[{m:extra,pre:false}]:[])];
+const pagosDe=(l,extra)=>[...(Number(l.pagado_previo)>0?[Number(l.pagado_previo)]:[]),...(sepIniDecl(l)>0?[{m:sepIniDecl(l),pre:true}]:[]),...V.bol.filter(b=>b.lote_id===l.id&&!b.anulada).sort((a,b)=>String(a.fecha_emision).localeCompare(String(b.fecha_emision))||String(a.created_at).localeCompare(String(b.created_at))).map(b=>({m:aporte(b),pre:b.tipo==='Separacion'||b.tipo==='Inicial'})),...(extra!=null?[{m:extra,pre:false}]:[])];
 function cuotasEstado(lid,extra){
   const l=V.lot.find(x=>x.id===lid);if(!l)return [];
   const cu=V.cuo.filter(q=>q.lote_id===lid).sort((a,b)=>a.nro-b.nro);return cu.length?repartir(l.precio,cu,pagosDe(l,extra)):[];
@@ -737,8 +737,13 @@ function cuotaSync(l,changed){
    (la cuota 5 recibe S/ 1500; ese adicional reduce el final: la cuota 6 sigue en S/ 1000 y la 7 queda en S/ 500) */
 const cuotaTxt=b=>b.cuota_nro?((b.cuota_hasta&&b.cuota_hasta>b.cuota_nro?'CUOTAS '+b.cuota_nro+' A '+b.cuota_hasta+' PAGADAS':'CUOTA '+b.cuota_nro+' PAGADA')+(Number(b.cuota_adelanto)>0?' CON S/ '+Number(b.cuota_adelanto).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' ADICIONAL DE CUOTA '+(b.cuota_hasta||b.cuota_nro):'')):'';
 const pagBol=lid=>V.bol.filter(b=>b.lote_id===lid&&!b.anulada).reduce((a,b)=>a+aporte(b),0);
-/* pagado del lote = lo pagado antes de este sistema + boletas no anuladas */
-const abonado=lid=>{const l=V.lot.find(x=>x.id===lid);return (l?Number(l.pagado_previo||0):0)+pagBol(lid)};
+/* separación e inicial marcadas en el cronograma: cuentan como pagadas mientras no haya boletas de
+   separación o inicial (ni pago anterior) que las cubran; así no se cuentan dos veces */
+const sepIniDecl=l=>{if(!l||!V.cuo.some(q=>q.lote_id===l.id))return 0;const d=Number(l.separacion||0)+Number(l.inicial||0);if(!(d>0))return 0;
+  const si=V.bol.filter(b=>b.lote_id===l.id&&!b.anulada&&(b.tipo==='Separacion'||b.tipo==='Inicial')).reduce((a,b)=>a+aporte(b),0);
+  return Math.round(Math.max(0,d-Number(l.pagado_previo||0)-si)*100)/100};
+/* pagado del lote = lo pagado antes de este sistema + separación/inicial del cronograma + boletas no anuladas */
+const abonado=lid=>{const l=V.lot.find(x=>x.id===lid);return (l?Number(l.pagado_previo||0)+sepIniDecl(l):0)+pagBol(lid)};
 function emitCheck(){
   clearErrs();let ok=true;const d=emitDraft(),h=hoy(),c=cliBy(d.cli),t=d.tipo;
   {const l0=V.lot.find(x=>x.id===d.lot);if(l0&&(t==='Contado'||t==='Gratuito'))d.monto=Math.max(0,Number(l0.precio)-abonado(l0.id)).toFixed(2);if(t==='Gratuito')d.fab=d.fem;if(t!=='Dacion')d.desc=''}
@@ -1087,10 +1092,10 @@ async function delCron(lid){
 }
 async function expCob(){
   const head={font:{b:true,c:'FFFFFF'},fill:'1F4E78',al:{h:'center',v:'center',w:true}},title={font:{sz:12,b:true,c:'FFFFFF'},fill:'17365D',al:{h:'center',v:'center'}},cell={al:{v:'center',w:true}},M={nf:'"S/ "#,##0.00'};
-  const H=['Proyecto','Lote','DNI/RUC','Cliente','Precio total','Pagado antes (Defontana)','Boletas emitidas','Pagado total','Saldo','% pagado','Cuotas vencidas','Estado'];
+  const H=['Proyecto','Lote','DNI/RUC','Cliente','Precio total','Pagado antes (Defontana, separación e inicial)','Boletas emitidas','Pagado total','Saldo','% pagado','Cuotas vencidas','Estado'];
   const sh=newSheet('COBRANZA',{cols:[26,20,14,34,14,16,14,14,14,10,10,11],freeze:{r:3,c:0}});
   put(sh,1,1,'COBRANZA POR LOTE · '+fdate(hoy()),title);merge(sh,1,1,1,H.length,title);sh.heights[1]=22;H.forEach((h,i)=>put(sh,3,i+1,h,head));
-  cobLotes().forEach((x,i)=>{const r_=4+i;[projName(x.l.proyecto_id),loteTxt(x.l),{v:x.c.num_doc||'',s:{nf:'@'}},x.c.nombres||'',{v:Number(x.l.precio),s:M},{v:Number(x.l.pagado_previo||0),s:M},{v:pagBol(x.l.id),s:M},{v:x.pag,s:M},{v:x.saldo,s:M},{v:x.pct/100,s:{nf:'0.0%'}},x.venc.length,x.l.estado].forEach((v,j)=>put(sh,r_,j+1,v,cell))});
+  cobLotes().forEach((x,i)=>{const r_=4+i;[projName(x.l.proyecto_id),loteTxt(x.l),{v:x.c.num_doc||'',s:{nf:'@'}},x.c.nombres||'',{v:Number(x.l.precio),s:M},{v:Number(x.l.pagado_previo||0)+sepIniDecl(x.l),s:M},{v:pagBol(x.l.id),s:M},{v:x.pag,s:M},{v:x.saldo,s:M},{v:x.pct/100,s:{nf:'0.0%'}},x.venc.length,x.l.estado].forEach((v,j)=>put(sh,r_,j+1,v,cell))});
   await saveBook([sh],'Cobranza_'+hoy()+'.xlsx');
 }
 
@@ -1191,7 +1196,7 @@ async function pdfBoleta(id,btn){
   // detalle (alto según su contenido)
   doc.setFont('helvetica','normal');doc.setFontSize(7);const desc=doc.splitTextToSize(b.prod_descripcion,88).slice(0,2);
   const l=V.lot.find(x=>x.id===b.lote_id),extra=[b.lote_texto+(l&&l.area?' · ÁREA '+m2(l.area).replace(/\.00$/,'')+' M²':''),...(b.cuota_nro?[cuotaTxt(b)]:[])];
-  if(l&&!b.anulada){const pag=Number(l.pagado_previo||0)+V.bol.filter(x=>x.lote_id===l.id&&!x.anulada&&String(x.created_at)<=String(b.created_at)).reduce((a,x)=>a+aporte(x),0);
+  if(l&&!b.anulada){const pag=Number(l.pagado_previo||0)+sepIniDecl(l)+V.bol.filter(x=>x.lote_id===l.id&&!x.anulada&&String(x.created_at)<=String(b.created_at)).reduce((a,x)=>a+aporte(x),0);
     extra.push('PRECIO DEL LOTE S/ '+m2(l.precio)+' · PAGADO A LA FECHA S/ '+m2(pag),'SALDO POR PAGAR S/ '+m2(Math.max(0,Number(l.precio)-pag)))}
   const top=63,bot=top+9+5+(desc.length+extra.length)*3.6+3;
   doc.setLineWidth(0.7);doc.roundedRect(L,top,R-L,bot-top,2,2);doc.line(L,top+8,R,top+8);doc.line(132,top,132,bot);doc.setLineWidth(0.3);
