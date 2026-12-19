@@ -30,6 +30,9 @@ st.textContent=`
 .vc-tabs{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px}
 .vc-tabs .btn[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .vc-pane{grid-column:1/-1;min-width:0}
+.vc-ico{display:inline-grid;place-items:center;width:38px;height:28px;border:2px solid var(--info);border-radius:999px;background:transparent;color:var(--info);cursor:pointer;padding:0;vertical-align:middle;flex:none}
+.vc-ico:hover{background:var(--info-bg)}.vc-ico svg{width:15px;height:15px}
+.vc-lline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:3px 0}
 .vc-lot{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px}
 .vc-lot .row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .vc-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.vc-nums div{background:var(--surface2);border-radius:10px;padding:8px}.vc-nums span{display:block;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
@@ -103,6 +106,22 @@ function cliRes(c){
   return {L,pr,pg,saldo:Math.max(0,pr-pg),venc,nb:V.bol.filter(b=>b.cliente_id===c.id&&!b.anulada).length};
 }
 const ini2=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+/* código del proyecto (el de la boleta) o su nombre si aún no tiene */
+const projCod=pid=>{const v=vpOf(pid);return v&&v.codigo?v.codigo:projName(pid)};
+const ICO_DOC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6M9 9h1"/></svg>';
+/* «CÓDIGO · Lote X · estado · modalidad» y, si es financiado, el ícono que abre su cronograma */
+const lotLine=l=>`<div class="vc-lline"><span>${esc(projCod(l.proyecto_id))} · ${esc(loteTxt(l))}</span>${estPill(l.estado)}<span class="small">${esc(modTxt(l))}</span>${l.modalidad==='Financiado'?`<button type="button" class="vc-ico" data-act="v-cronpop" data-id="${l.id}" title="Ver cronograma de este lote" aria-label="Ver cronograma de este lote">${ICO_DOC}</button>`:''}</div>`;
+/* ventana con el cronograma de un lote (sobre la ficha o la lista) */
+function openCronPop(lid){
+  const l=V.lot.find(x=>x.id===lid);if(!l)return;closePop();const c=cliBy(l.cliente_id)||{},pg=abonado(lid),hay=V.cuo.some(q=>q.lote_id===lid);
+  const d=document.createElement('div');d.id='vpop';
+  d.innerHTML=`<div class="overlay" style="z-index:1000"><div class="modal" role="dialog" aria-modal="true" aria-label="Cronograma de cuotas" style="max-width:640px">
+   <header><h2>Cronograma de cuotas</h2><button type="button" class="btn sm ghost" data-act="v-pop-close" aria-label="Cerrar">Cerrar</button></header>
+   <div class="body"><dl class="dl full" style="grid-column:1/-1"><dt>Lote</dt><dd>${esc(projCod(l.proyecto_id))} · ${esc(loteTxt(l))} · ${esc(modTxt(l))}</dd><dt>Cliente</dt><dd>${esc(c.nombres||'')}</dd><dt>Precio / pagado / saldo</dt><dd class="mono">${money2(l.precio)} / ${money2(pg)} / <b>${money2(Math.max(0,Number(l.precio)-pg))}</b></dd></dl>
+   <div class="full" style="grid-column:1/-1">${hay?cronTabla(lid,true):'<p class="hint">Este lote aún no tiene cronograma.</p>'}</div></div>
+   <footer><div>${hay?'':`<button type="button" class="btn" data-act="v-cron" data-id="${lid}">Generar cronograma</button>`}</div><div class="r"><button type="button" class="btn" data-act="v-pop-close">Cerrar</button>${c.id?`<button type="button" class="btn primary" data-act="v-go-cob" data-id="${c.id}">Ver en Cobranza</button>`:''}</div></footer></div></div>`;
+  document.body.appendChild(d);
+}
 function clientesView(){
   const acts=`<button class="btn" data-act="v-imp">Importar desde Defontana</button><button class="btn" data-act="v-exp-cli">Exportar a Excel</button><button class="btn primary" data-act="v-new-cli">Nuevo cliente</button>`;
   const head=`<div class="head"><div><h1>Clientes</h1><p>Datos de cada cliente, los lotes que compró y su modalidad de compra. De aquí leen Proyectos y lotes, Ventas y boletas, Kardex y Banco.</p></div><div class="actions">${acts}</div></div>`;
@@ -132,7 +151,7 @@ function clientesView(){
    ${V.fq||V.cpro||V.csit?'<button class="btn sm" data-act="v-cf-clear">Limpiar filtros</button>':''}</div><span class="hint">${list.length} cliente${list.length===1?'':'s'}</span></div>`;
   const cards=list.slice((V.page-1)*PAGE,V.page*PAGE).map(({c,r})=>`<article class="vc-card${r.venc?' venc':''}">
     <div class="vc-top"><div class="vc-av" aria-hidden="true">${esc(ini2(c.nombres))}</div><div class="vc-who"><b>${esc(c.nombres)}</b><span class="mono">${esc(c.tipo_doc)} ${esc(c.num_doc)} · ${esc(c.telefono||'')}</span></div>${c.activo?'':'<span class="pill b">Inactivo</span>'}</div>
-    <div class="vc-lots">${r.L.length?r.L.map(l=>`<span class="vc-chip">${esc(projName(l.proyecto_id))} · ${esc(loteTxt(l))} · ${esc(modTxt(l))}</span>`).join(''):'<span class="small">Sin lote vinculado</span>'}</div>
+    <div>${r.L.length?r.L.map(lotLine).join(''):'<span class="small">Sin lote vinculado</span>'}</div>
     <div class="vc-foot"><div>${r.L.length?`<span class="small">Saldo</span> <b class="mono">${money2(r.saldo)}</b>`:''} ${r.venc?`<span class="pill c">${r.venc} vencida${r.venc>1?'s':''}</span>`:r.L.length&&r.saldo<=0.005?'<span class="pill ok">Pagado</span>':''}</div>
      <div class="act"><button class="btn sm" data-act="v-ver-cli" data-id="${c.id}">Ver ficha</button><button class="btn sm" data-act="v-edit-cli" data-id="${c.id}">Editar</button></div></div></article>`).join('');
   const pager=pages>1?`<div class="vb-pager" style="margin-top:12px"><button class="btn sm" data-act="v-page" data-id="${V.page-1}" ${V.page<=1?'disabled':''}>Anterior</button><span class="hint">Página ${V.page} de ${pages}</span><button class="btn sm" data-act="v-page" data-id="${V.page+1}" ${V.page>=pages?'disabled':''}>Siguiente</button></div>`:'';
@@ -320,12 +339,12 @@ function verCli(id,pane){
   const dat=[['Documento',esc(c.tipo_doc+' '+c.num_doc)],[c.tipo_doc==='RUC'?'Razón social':'Apellidos y nombres','<b>'+esc(c.nombres)+'</b>'],['Dirección',esc(c.direccion)],
    ['Distrito, provincia y departamento',esc([c.distrito,c.provincia,c.departamento].join(', '))],['Teléfono',esc(c.telefono)],['Email',esc(c.email)]];
   if(c.tipo_doc==='DNI')dat.push(['Cónyuge',c.tiene_conyuge?esc(c.conyuge_nombre+' · DNI '+c.conyuge_dni):'No tiene']);
-  dat.push(['Estado',c.activo?'<span class="pill ok">Activo</span>':'<span class="pill b">Inactivo</span>']);
+  dat.push(['Estado',c.activo?'<span class="pill ok">Activo</span>':'<span class="pill b">Inactivo</span>'],['Lotes',r.L.length?r.L.map(lotLine).join(''):'<span class="small">Sin lote vinculado.</span>']);
   const lots=r.L.length?r.L.map(l=>{const pg=abonado(l.id),cu=V.cuo.filter(q=>q.lote_id===l.id),venc=cu.filter(q=>cuotaEst(q)==='Vencida').length,np=cu.filter(q=>cuotaEst(q)==='Pagada').length;
-    return `<div class="vc-lot"><div class="row"><b>${esc(projName(l.proyecto_id))} · ${esc(loteTxt(l))}</b>${estPill(l.estado)}</div>
+    return `<div class="vc-lot"><div class="row"><b>${esc(projCod(l.proyecto_id))} · ${esc(loteTxt(l))}</b>${estPill(l.estado)}</div>
      <div class="vc-nums"><div><span>Precio</span><b class="mono">${money2(l.precio)}</b></div><div><span>Pagado</span><b class="mono">${money2(pg)}</b></div><div><span>Saldo</span><b class="mono">${money2(Math.max(0,Number(l.precio)-pg))}</b></div></div>
      <div class="row"><span>Modalidad: <b>${esc(modTxt(l))}</b></span><button type="button" class="btn sm" data-act="v-modlot" data-id="${l.id}">📝 ${l.modalidad?'Cambiar modalidad':'Definir modalidad'}</button></div>
-     <div class="row"><span>${cu.length?`Cronograma: ${np}/${cu.length} cuotas pagadas${venc?` · <span style="color:var(--bad)">${venc} vencida${venc>1?'s':''}</span>`:''}`:'Sin cronograma'}</span><button type="button" class="btn sm" data-act="v-cron" data-id="${l.id}">${cu.length?'Ver cronograma':'Generar cronograma'}</button></div></div>`}).join('')
+     <div class="row"><span>${cu.length?`Cronograma: ${np}/${cu.length} cuotas pagadas${venc?` · <span style="color:var(--bad)">${venc} vencida${venc>1?'s':''}</span>`:''}`:'Sin cronograma'}</span>${cu.length?`<button type="button" class="btn sm" data-act="v-cronpop" data-id="${l.id}">Ver cronograma</button>`:`<button type="button" class="btn sm" data-act="v-cron" data-id="${l.id}">Generar cronograma</button>`}</div></div>`}).join('')
     :'<div class="empty"><b>Sin lote vinculado</b><span>Agrégale un lote con «Editar».</span></div>';
   const B=V.bol.filter(b=>b.cliente_id===id);
   const bols=B.length?`<div class="scroll"><table data-nofit="1"><thead><tr><th>Boleta</th><th>Tipo</th><th class="n">Fecha</th><th class="n">Total</th><th>Estado</th><th></th></tr></thead><tbody>${B.map(b=>`<tr><td class="mono">${esc(bolNum(b))}</td><td>${esc(tipoLbl(b.tipo))}</td><td class="n">${fdate(b.fecha_emision)}</td><td class="n">${money2(b.total)}</td><td>${solPill(b)}</td><td class="act"><button type="button" class="btn sm" data-act="v-ver-bol" data-id="${b.id}">Ver</button></td></tr>`).join('')}</tbody></table></div>`
@@ -340,7 +359,7 @@ function verCli(id,pane){
    <div class="vc-pane" data-pane="lotes" ${pane==='lotes'?'':'hidden'}>${lots}</div>
    <div class="vc-pane" data-pane="boletas" ${pane==='boletas'?'':'hidden'}>${bols}</div>
    <div class="vc-pane" data-pane="cobranza" ${pane==='cobranza'?'':'hidden'}>${cob}</div>`;
-  openModal('Ficha del cliente',body,`<button type="button" class="btn" data-act="close">Cerrar</button><button type="button" class="btn primary" data-act="v-edit-cli" data-id="${id}">Editar</button>`);
+  openModal('Ficha del cliente',body,`<button type="button" class="btn" data-act="close">Cerrar</button>${r.L.length?`<button type="button" class="btn" data-act="v-go-cob" data-id="${id}">Ver cronograma en Cobranza</button>`:''}<button type="button" class="btn primary" data-act="v-edit-cli" data-id="${id}">Editar</button>`);
   $('#mf').dataset.ficha=id;
 }
 function fichaTab(k){
@@ -495,6 +514,8 @@ const bolNum=b=>b.serie+'-'+String(b.correlativo).padStart(8,'0');
 const SOL={Pendiente:'m',Aceptada:'ok',Observada:'a',Rechazada:'c',Anulada:'b',Externa:'b'};
 /* tipos de boleta y lo que cada boleta suma a lo pagado del lote (título gratuito: su valor referencial) */
 const TIPOS=[['Cuota','Cuota'],['Separacion','Separación'],['Inicial','Inicial'],['Contado','Al contado'],['Dacion','Dación en pago'],['Gratuito','Título gratuito']];
+/* en la boleta el vendedor sale como cargo; quién la emitió (usuario, fecha y hora) queda registrado aparte */
+const VEND='REPRESENTANTE COMERCIAL';
 const tipoLbl=t=>(TIPOS.find(x=>x[0]===(t||'Cuota'))||TIPOS[0])[1];
 const aporte=b=>b.tipo==='Gratuito'?Number(b.valor_ref||0):Number(b.total);
 const solPill=b=>{const e=b.anulada?'Anulada':b.estado_sunat,pr=b.sunat_entorno==='pruebas'&&!b.anulada&&e!=='Pendiente';return `<span class="pill ${pr?'i':SOL[e]||'b'}" ${pr?'title="Enviada al entorno de pruebas de SUNAT: se volverá a enviar al pasar a producción"':e==='Externa'?'title="Boleta anterior, ya emitida en SUNAT: no se vuelve a enviar"':''}>${esc((e==='Observada'?'Aceptada con observación':e==='Externa'?'Anterior (ya en SUNAT)':e)+(pr?' (pruebas)':''))}</span>`+(b.anulada&&b.baja_estado?` <span class="small">baja ${esc(b.baja_estado.toLowerCase())}</span>`:'')};
@@ -592,6 +613,10 @@ function openEmit(d){
    fld('ve-fab',req('Fecha del abono'),`<input id="ve-fab" type="date" max="${h}" value="${esc(d.fab||'')}">`)+
    fld('ve-op',req('Número de operación'),`<input id="ve-op" value="${esc(d.op||'')}" autocomplete="off" style="text-transform:uppercase">`,'<span id="h-ve-op">Como figura en el voucher del banco.</span>')+
    fld('ve-fem',req('Fecha de emisión'),`<input id="ve-fem" type="date" min="${addDays(h,-6)}" max="${h}" value="${esc(d.fem||h)}">`,'Hoy por defecto. Hasta 7 días atrás (plazo de envío a SUNAT).')+
+   `<div class="fld full"><label class="checks" style="gap:8px"><input type="checkbox" id="ve-otro" style="width:auto" ${d.otro?'checked':''}><span>Paga otra persona</span></label></div>`+
+   `<div id="ve-otro-box" style="display:contents">`+
+   fld('ve-pdoc',req('DNI o RUC de quien paga'),`<input id="ve-pdoc" inputmode="numeric" maxlength="11" value="${esc(d.pdoc||'')}" autocomplete="off">`,'<span id="h-ve-pdoc">DNI de 8 dígitos o RUC de 11.</span>')+
+   fld('ve-pnom',`<span id="l-ve-pnom">${req('Apellidos y nombres de quien paga')}</span>`,`<input id="ve-pnom" value="${esc(d.pnom||'')}" autocomplete="off" style="text-transform:uppercase">`,'Sale en el comentario de la boleta.')+`</div>`+
    `<div class="fld full" id="ve-dup-box" hidden><label class="checks" style="gap:8px"><input type="checkbox" id="ve-dup" style="width:auto"><span>Confirmo que es un abono distinto aunque el número de operación se repita</span></label><div class="err" id="e-ve-dup" role="alert"></div></div>`;
   openModal('Nueva boleta',`<p class="hint" style="grid-column:1/-1;margin:0">Todos los campos son obligatorios, salvo los marcados como opcionales. Lo demás (serie, número, producto, local, comentarios) se completa solo.</p>`+body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Revisar boleta</button>`);
   $('#mf').dataset.kind='ve';emitSync();
@@ -612,7 +637,7 @@ function cliOptsProy(pid,q,sel){
   if(L.length===1&&t)sel=L[0].id;
   return (L.length>1||!t?'<option value="">Elige el cliente ('+L.length+')</option>':'')+L.map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${esc(c.num_doc)} · ${esc(c.nombres)}</option>`).join('');
 }
-function emitDraft(){return {tipo:gv('ve-tipo'),desc:U(gv('ve-desc')),cliq:gv('ve-cliq'),cli:gv('ve-cli'),pid:gv('ve-proy'),lot:gv('ve-lot'),monto:gv('ve-monto'),fab:gv('ve-fab'),op:U(gv('ve-op')),fem:gv('ve-fem'),dup:$('#ve-dup')&&$('#ve-dup').checked,cuota:gv('ve-cuota')}}
+function emitDraft(){return {otro:$('#ve-otro')&&$('#ve-otro').checked,pdoc:gv('ve-pdoc').replace(/\D/g,''),pnom:U(gv('ve-pnom')),tipo:gv('ve-tipo'),desc:U(gv('ve-desc')),cliq:gv('ve-cliq'),cli:gv('ve-cli'),pid:gv('ve-proy'),lot:gv('ve-lot'),monto:gv('ve-monto'),fab:gv('ve-fab'),op:U(gv('ve-op')),fem:gv('ve-fem'),dup:$('#ve-dup')&&$('#ve-dup').checked,cuota:gv('ve-cuota')}}
 function emitSync(changed){
   if(changed==='ve-proy'||changed==='ve-cliq'){const sc=$('#ve-cli');sc.innerHTML=cliOptsProy(gv('ve-proy'),gv('ve-cliq'),gv('ve-cli'));if(changed==='ve-cliq')changed='ve-cli'}
   const c=cliBy(gv('ve-cli')),hc=$('#h-ve-cli');
@@ -625,7 +650,22 @@ function emitSync(changed){
   if(hm)hm.textContent=l?'Precio del lote: '+money2(l.precio)+' · pagado: '+money2(abonado(l.id))+' · saldo: '+money2(Math.max(0,l.precio-abonado(l.id))):'';
   const op=U(gv('ve-op')),dup=op&&V.abo.filter(a=>String(a.nro_operacion).toUpperCase()===op);
   const ho=$('#h-ve-op');if(ho)ho.innerHTML=dup&&dup.length?'<span style="color:var(--bad)">Ya hay '+dup.length+' abono'+(dup.length>1?'s':'')+' con este número de operación.</span>':'Como figura en el voucher del banco.';
+  payerSync('ve');
   const box=$('#ve-dup-box');if(box){box.hidden=!(dup&&dup.length);box.style.display=box.hidden?'none':''}
+}
+/* «Paga otra persona»: muestra sus datos; el nombre se rotula según sea DNI o RUC */
+function payerSync(p){
+  const on=$('#'+p+'-otro')&&$('#'+p+'-otro').checked,b=$('#'+p+'-otro-box');if(b)b.style.display=on?'contents':'none';
+  const d=gv(p+'-pdoc').replace(/\D/g,''),ty=validDoc(d),l=$('#l-'+p+'-pnom'),h=$('#h-'+p+'-pdoc');
+  if(l)l.innerHTML=req(ty==='RUC'?'Razón social de quien paga':'Apellidos y nombres de quien paga');
+  if(h)h.textContent=ty?'Tipo de documento: '+ty:'DNI de 8 dígitos o RUC de 11.';
+}
+function payerCheck(p,c){
+  if(!($('#'+p+'-otro')&&$('#'+p+'-otro').checked))return {ok:true,txt:''};
+  const d=gv(p+'-pdoc').replace(/\D/g,''),ty=validDoc(d),n=U(gv(p+'-pnom'));let ok=true;
+  if(!ty){setErr(p+'-pdoc','Escribe un DNI de 8 dígitos o un RUC de 11 válido.');ok=false}else if(c&&d===c.num_doc){setErr(p+'-pdoc','Es el mismo documento del cliente: desmarca «Paga otra persona».');ok=false}
+  if(n.length<3){setErr(p+'-pnom',ty==='RUC'?'Escribe la razón social.':'Escribe los apellidos y nombres.');ok=false}
+  return {ok,doc:d,nom:n,txt:ok?' PAGADO POR: '+n+(ty==='RUC'?' RUC: ':' DNI: ')+d:''};
 }
 /* muestra u oculta los campos según el tipo de boleta */
 function tipoSync(l,changed){
@@ -689,7 +729,8 @@ function cuotaSync(l,changed){
       (cb&&m+0.001>=P.min?'<br>Con '+money2(m)+': '+(cb.hasta>cb.desde?'cubre las cuotas '+cb.desde+' a '+cb.hasta:'cubre la cuota '+cb.desde)+(cb.adel?' y adelanta '+money2(cb.adel)+' a las últimas cuotas':'')+'.':'')}
 }
 /* suma abonada de un lote (boletas no anuladas) */
-const cuotaTxt=b=>b.cuota_nro?((b.cuota_hasta&&b.cuota_hasta>b.cuota_nro?'CUOTAS '+b.cuota_nro+' A '+b.cuota_hasta:'CUOTA '+b.cuota_nro)+' DE '+b.cuota_total+(Number(b.cuota_adelanto)>0?' · ADELANTO S/ '+Number(b.cuota_adelanto).toFixed(2)+' A LAS ÚLTIMAS CUOTAS':'')):'';
+/* ej.: CUOTAS 1 A 3 PAGADAS CON S/ 500.00 ADICIONAL A LA CUOTA 5 (lo que sobra reduce la última cuota) */
+const cuotaTxt=b=>b.cuota_nro?((b.cuota_hasta&&b.cuota_hasta>b.cuota_nro?'CUOTAS '+b.cuota_nro+' A '+b.cuota_hasta+' PAGADAS':'CUOTA '+b.cuota_nro+' PAGADA')+(Number(b.cuota_adelanto)>0?' CON S/ '+Number(b.cuota_adelanto).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' ADICIONAL A LA CUOTA '+b.cuota_total:'')):'';
 const pagBol=lid=>V.bol.filter(b=>b.lote_id===lid&&!b.anulada).reduce((a,b)=>a+aporte(b),0);
 /* pagado del lote = lo pagado antes de este sistema + boletas no anuladas */
 const abonado=lid=>{const l=V.lot.find(x=>x.id===lid);return (l?Number(l.pagado_previo||0):0)+pagBol(lid)};
@@ -712,6 +753,7 @@ function emitCheck(){
    if(P&&P.sin){setErr('ve-cuota','Este lote no tiene cronograma: ármalo primero en Cobranza › Cronograma, o elige Separación o Inicial.');ok=false}
    else if(P&&P.fin){setErr('ve-cuota','Todas las cuotas ya están cubiertas.');ok=false}
    if(P&&P.q&&m>0){if(m+0.001<P.min){setErr('ve-monto','No puede ser menor que la cuota '+P.q.nro+' ('+money2(P.min)+').');ok=false}else d.cb=cuotaCubre(l.id,m)}}
+  const pay=payerCheck('ve',c);if(!pay.ok)ok=false;d.ptxt=pay.txt;d.pdoc=pay.doc||'';d.pnom=pay.nom||'';
   const box=$('#ve-dup-box');if(box&&!box.hidden&&!d.dup){setErr('ve-dup','Marca la confirmación o corrige el número de operación.');ok=false}
   if(!ok){const e=$('#mf .err:not(:empty)');if(e)e.scrollIntoView({block:'center',behavior:'smooth'});return}
   V.draft=d;previewEmit(d);
@@ -724,7 +766,7 @@ function draftBoleta(d){
    total:d.tipo==='Gratuito'?0:num(d.monto),afectacion:e.afectacion,tipo:d.tipo,valor_ref:d.tipo==='Gratuito'?num(d.monto):null,dacion_desc:d.desc||null,
    comentario:(d.tipo==='Gratuito'?'TRANSFERENCIA A TÍTULO GRATUITO. VALOR REFERENCIAL S/ '+num(d.monto).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
      :d.tipo==='Dacion'?'DACIÓN EN PAGO'+(d.desc?': '+d.desc:'')+(d.op?' NRO OP '+d.op:'')
-     :({Contado:'PAGO AL CONTADO. ',Separacion:'SEPARACIÓN. ',Inicial:'CUOTA INICIAL. '}[d.tipo]||'')+'EL ABONO SE REALIZÓ EL '+fdate(d.fab)+' NRO OP '+d.op)+(c.tiene_conyuge?' CÓNYUGE: '+c.conyuge_nombre+' DNI: '+c.conyuge_dni:''),emitido_nombre:(u&&u.name)||'Usuario',estado_sunat:'Pendiente',lote_id:d.lot,cuota_nro:d.cuota||null,cuota_hasta:d.cb?d.cb.hasta:null,cuota_total:d.cuotaN||null,cuota_adelanto:d.cb?d.cb.adel:null};
+     :({Contado:'PAGO AL CONTADO. ',Separacion:'SEPARACIÓN. ',Inicial:'CUOTA INICIAL. '}[d.tipo]||'')+'EL ABONO SE REALIZÓ EL '+fdate(d.fab)+' NRO OP '+d.op)+(d.ptxt||'')+(c.tiene_conyuge?' CÓNYUGE: '+c.conyuge_nombre+' DNI: '+c.conyuge_dni:''),emitido_nombre:(u&&u.name)||'Usuario',estado_sunat:'Pendiente',lote_id:d.lot,cuota_nro:d.cuota||null,cuota_hasta:d.cb?d.cb.hasta:null,cuota_total:d.cuotaN||null,cuota_adelanto:d.cb?d.cb.adel:null};
 }
 function bolHtml(b){
   const e=V.emp;
@@ -732,7 +774,7 @@ function bolHtml(b){
    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>${esc(e.razon_social)}</b><div class="small">${esc(e.direccion)}</div></div>
    <div style="border:1px solid var(--ink2);border-radius:6px;padding:6px 10px;text-align:center"><b>R.U.C : ${esc(e.ruc)}</b><div>Boleta Electrónica</div><div class="mono">N° ${b.correlativo?esc(bolNum(b)):esc(b.serie)+'-(se asigna al emitir)'}</div></div></div>
    <dl class="dl" style="margin-top:10px"><dt>Señor (es)</dt><dd>${esc(b.cli_nombre)}</dd><dt>${b.cli_tipo_doc==='RUC'?'R.U.C.':'DNI'}</dt><dd class="mono">${esc(b.cli_num_doc)}</dd><dt>Dirección</dt><dd>${esc(b.cli_direccion)}</dd><dt>Distrito / Ciudad</dt><dd>${esc(b.cli_distrito)} / ${esc(b.cli_provincia)}</dd>
-   <dt>Fecha de emisión y vencimiento</dt><dd>${fdate(b.fecha_emision)}</dd><dt>Moneda / Pago</dt><dd>SOL · CONTADO</dd><dt>Vendedor</dt><dd>${esc(b.emitido_nombre)}</dd>
+   <dt>Fecha de emisión y vencimiento</dt><dd>${fdate(b.fecha_emision)}</dd><dt>Moneda / Pago</dt><dd>SOL · CONTADO</dd><dt>Vendedor</dt><dd>${VEND}</dd>
    <dt>Tipo</dt><dd>${esc(tipoLbl(b.tipo))}${b.externa?' · <span class="small">boleta anterior, ya emitida en SUNAT</span>':''}</dd>
    <dt>Detalle</dt><dd><b class="mono">${esc(b.prod_codigo)}</b> ${esc(b.prod_descripcion)}<div class="small">${esc(b.lote_texto)} · Cant. 1 UN</div>${b.cuota_nro?`<div class="small"><b>${esc(cuotaTxt(b))}</b></div>`:''}</dd><dt>Comentario</dt><dd>${esc(b.comentario)}</dd>
    <dt>${esc(b.afectacion)}</dt><dd class="mono">${money2(b.total)}</dd><dt>Total</dt><dd><b class="mono">${money2(b.total)}</b><div class="small">${esc(enLetras(b.total))}</div></dd>${b.tipo==='Gratuito'?`<dt>Valor referencial</dt><dd class="mono">${money2(b.valor_ref)} <span class="small">(transferencia gratuita)</span></dd>`:''}<dt>Local</dt><dd>${esc(b.local)}</dd></dl></div>`;
@@ -745,8 +787,8 @@ function previewEmit(d){
 async function doEmit(btn){
   const d=V.draft;if(!d)return;btn.disabled=true;btn.textContent='Emitiendo…';
   const c=cliBy(d.cli);
-  const r=await sb.rpc('vb_emitir',{p_cliente:c.id,p_lote:d.lot,p_monto:num(d.monto),p_fecha_abono:d.fab,p_nro_op:d.op,p_fecha_emision:d.fem,...(d.cuota?{p_cuota:d.cuota}:{}),p_tipo:d.tipo,p_desc:d.desc||null});
-  if(r.error){btn.disabled=false;btn.textContent='Emitir boleta';toast(r.error.code==='42501'?'No tienes permiso para emitir.':(r.error.message||'No se pudo emitir.'));return}
+  const r=await sb.rpc('vb_emitir',{p_cliente:c.id,p_lote:d.lot,p_monto:num(d.monto),p_fecha_abono:d.fab,p_nro_op:d.op,p_fecha_emision:d.fem,...(d.cuota?{p_cuota:d.cuota}:{}),p_tipo:d.tipo,p_desc:d.desc||null,...(d.ptxt?{p_pag_doc:d.pdoc,p_pag_nombre:d.pnom}:{})});
+  if(r.error){btn.disabled=false;btn.textContent='Emitir boleta';toast(r.error.code==='42501'?'No tienes permiso para emitir.':r.error.code==='PGRST202'?'Falta ejecutar en Supabase el SQL vb_010.':(r.error.message||'No se pudo emitir.'));return}
   const b=Array.isArray(r.data)?r.data[0]:r.data;V.draft=null;
   await loadAll();
   emitida(b.id,'<p class="hint">Enviando a SUNAT…</p>',true);
@@ -842,9 +884,15 @@ function openAnt(){
    fld('vr-serie',req('Serie'),`<input id="vr-serie" maxlength="4" value="${esc(V.emp&&V.emp.serie||'B001')}" autocomplete="off" style="text-transform:uppercase">`,'Como figura en la boleta (ej. B001).')+
    fld('vr-num',req('Número'),`<input id="vr-num" type="number" min="1" step="1" inputmode="numeric" autocomplete="off">`,'Sin ceros a la izquierda (ej. 11). Si es de la misma serie y mayor que la última del sistema, las nuevas boletas seguirán desde ese número.')+
    fld('vr-fecha',req('Fecha de emisión'),`<input id="vr-fecha" type="date" max="${hoy()}">`)+
-   fld('vr-monto',req('Monto (S/)'),`<input id="vr-monto" type="number" min="0" step="0.01" inputmode="decimal">`,'<span id="h-vr-monto">Total de la boleta. En título gratuito, su valor referencial.</span>');
+   fld('vr-fab',`<span id="l-vr-fab">${req('Fecha del abono')}</span>`,`<input id="vr-fab" type="date" max="${hoy()}">`,'No puede ser posterior a la fecha de emisión.')+
+   fld('vr-op',`<span id="l-vr-op">${req('Número de operación')}</span>`,`<input id="vr-op" autocomplete="off" style="text-transform:uppercase">`,'Como figura en el voucher del banco.')+
+   fld('vr-monto',req('Monto (S/)'),`<input id="vr-monto" type="number" min="0" step="0.01" inputmode="decimal">`,'<span id="h-vr-monto">Total de la boleta. En título gratuito, su valor referencial.</span>')+
+   `<div class="fld full"><label class="checks" style="gap:8px"><input type="checkbox" id="vr-otro" style="width:auto"><span>Paga otra persona</span></label></div>`+
+   `<div id="vr-otro-box" style="display:contents">`+
+   fld('vr-pdoc',req('DNI o RUC de quien paga'),`<input id="vr-pdoc" inputmode="numeric" maxlength="11" autocomplete="off">`,'<span id="h-vr-pdoc">DNI de 8 dígitos o RUC de 11.</span>')+
+   fld('vr-pnom',`<span id="l-vr-pnom">${req('Apellidos y nombres de quien paga')}</span>`,`<input id="vr-pnom" autocomplete="off" style="text-transform:uppercase">`)+`</div>`;
   openModal('Registrar boleta anterior',body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Registrar</button>`);
-  $('#mf').dataset.kind='vr';
+  $('#mf').dataset.kind='vr';antSync('');
 }
 function antSync(changed){
   if(changed==='vr-proy'||changed==='vr-cliq'){$('#vr-cli').innerHTML=cliOptsProy(gv('vr-proy'),gv('vr-cliq'),gv('vr-cli'));changed='vr-cli'}
@@ -852,6 +900,9 @@ function antSync(changed){
   if(changed==='vr-cli'&&gv('vr-lot'))changed='vr-lot';
   const l=V.lot.find(x=>x.id===gv('vr-lot')),h=$('#h-vr-lot');
   if(h)h.textContent=l?'Precio: '+money2(l.precio)+' · pagado: '+money2(abonado(l.id))+' · saldo: '+money2(Math.max(0,l.precio-abonado(l.id))):'';
+  payerSync('vr');
+  {const t_=gv('vr-tipo'),sh=(id,on)=>{const e=$('#'+id);if(e)e.closest('.fld').style.display=on?'':'none'};
+   sh('vr-fab',t_!=='Gratuito');sh('vr-op',t_!=='Gratuito');const lo=$('#l-vr-op');if(lo)lo.innerHTML=t_==='Dacion'?'Número de operación (opcional)':req('Número de operación')}
   /* tipo cuota: mismo criterio que Nueva boleta (cuota en orden, monto no menor que ella) */
   const box=$('#vr-cuota'),hq=$('#h-vr-cuota'),mi=$('#vr-monto'),esC=gv('vr-tipo')==='Cuota';if(!box)return;
   box.closest('.fld').style.display=esC?'':'none';if(!esC)return;
@@ -875,6 +926,10 @@ async function saveAnt(){
   if(!(nro>0)||!Number.isInteger(nro)){setErr('vr-num','Escribe el número de la boleta.');ok=false}
   else if(V.bol.some(b=>b.serie===serie&&b.correlativo===nro)){setErr('vr-num','La boleta '+serie+'-'+String(nro).padStart(8,'0')+' ya está registrada.');ok=false}
   if(!fe){setErr('vr-fecha','Indica la fecha de emisión.');ok=false}else if(fe>h){setErr('vr-fecha','La fecha no puede ser futura.');ok=false}
+  const fab=t==='Gratuito'?fe:gv('vr-fab'),op=t==='Gratuito'?'':U(gv('vr-op'));
+  if(t!=='Gratuito'){if(!fab){setErr('vr-fab','Indica la fecha del abono.');ok=false}else if(fe&&fab>fe){setErr('vr-fab','No puede ser posterior a la fecha de emisión.');ok=false}}
+  if(!op&&t&&t!=='Dacion'&&t!=='Gratuito'){setErr('vr-op','Escribe el número de operación.');ok=false}
+  const pay=payerCheck('vr',c);if(!pay.ok)ok=false;
   if(!(m>0)){setErr('vr-monto','Escribe un monto mayor que 0.');ok=false}else if(Math.round(m*100)!==Math.round(m*100*1e6)/1e6){setErr('vr-monto','Usa como máximo dos decimales.');ok=false}
   else if(l&&m>Number(l.precio)-abonado(l.id)+0.001){setErr('vr-monto','Supera el saldo del lote ('+money2(Math.max(0,l.precio-abonado(l.id)))+').');ok=false}
   let cuota=null;
@@ -884,8 +939,8 @@ async function saveAnt(){
     else{cuota=P.q.nro;if(m>0&&m+0.001<P.min){setErr('vr-monto','No puede ser menor que la cuota '+P.q.nro+' ('+money2(P.min)+').');ok=false}}}
   if(!ok){const e=$('#mf .err:not(:empty)');if(e)e.scrollIntoView({block:'center',behavior:'smooth'});return}
   const btn=f.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='Registrando…';
-  const r=await sb.rpc('vb_registrar_anterior',{p_cliente:c.id,p_lote:l.id,p_serie:serie,p_numero:nro,p_fecha:fe,p_tipo:t,p_monto:m,...(cuota?{p_cuota:cuota}:{})});
-  if(r.error){btn.disabled=false;btn.textContent='Registrar';toast(/vb_registrar_anterior/.test(r.error.message||'')?'Falta ejecutar en Supabase el SQL vb_008.':(r.error.message||'No se pudo registrar.'));return}
+  const r=await sb.rpc('vb_registrar_anterior',{p_cliente:c.id,p_lote:l.id,p_serie:serie,p_numero:nro,p_fecha:fe,p_tipo:t,p_monto:m,...(cuota?{p_cuota:cuota}:{}),p_fecha_abono:fab||null,p_nro_op:op||null,p_pag_doc:pay.txt?pay.doc:null,p_pag_nombre:pay.txt?pay.nom:null});
+  if(r.error){btn.disabled=false;btn.textContent='Registrar';toast(r.error.code==='PGRST202'||/vb_registrar_anterior/.test(r.error.message||'')?'Falta ejecutar en Supabase el SQL vb_010.':(r.error.message||'No se pudo registrar.'));return}
   await loadAll();closeModal();toast('Boleta anterior registrada');
 }
 
@@ -944,7 +999,8 @@ function openCron(lid){
 
   const body=`<dl class="dl full"><dt>Lote</dt><dd>${esc(projName(l.proyecto_id))} · ${esc(loteTxt(l))}</dd><dt>Cliente</dt><dd>${esc(c.nombres||'')}</dd><dt>Precio / pagado / saldo</dt><dd class="mono">${money2(l.precio)} / ${money2(pag)} / <b>${money2(saldo)}</b></dd></dl>`+
    (cu.length?`<div class="full" style="grid-column:1/-1">${cronTabla(lid,true)}</div>`:'<p class="hint full" style="grid-column:1/-1">Este lote no tiene cronograma. Es opcional: sirve para recibir avisos de cuotas por vencer y vencidas.</p>')+
-   (saldo>0?`<div class="full" style="grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><b>${cu.length?'Rehacer':'Generar'} cronograma de pagos</b>${cu.length?'<button type="button" class="btn sm" data-act="v-cron-form">Mostrar u ocultar</button>':''}</div><div id="vq-form" style="display:${cu.length?'none':'contents'}">`+
+   /* con cronograma ya no se rehace: los pagos grandes cubren varias cuotas solos */
+   (saldo>0&&!cu.length?`<div class="full" style="grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px"><b>Generar cronograma de pagos</b></div><div id="vq-form" style="display:contents">`+
    /* la modalidad y el número de cuotas se registran en la ficha del cliente (botón «Modalidad»); aquí solo se muestran */
    `<input type="hidden" id="vq-mod" value="${esc(l.modalidad||'')}"><input type="hidden" id="vq-n" value="${l.modalidad==='Financiado'&&l.n_cuotas?l.n_cuotas:''}">`+
    `<div class="fld full"><label>Modalidad de compra</label><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${l.modalidad?`<b>${esc(modTxt(l))}</b>`:'<span class="pill a">Sin definir</span>'}<button type="button" class="btn sm" data-act="v-modlot" data-id="${lid}">${l.modalidad?'Cambiar':'Definir modalidad'}</button></div>
@@ -958,7 +1014,7 @@ function openCron(lid){
    `<div id="vq-d-box" style="display:contents">`+fld('vq-d',req('Día de pago de cada mes'),`<input id="vq-d" type="number" min="1" max="31" step="1" inputmode="numeric" value="${l.dia_pago||''}">`,'La primera cuota vence el próximo de estos días; las demás, ese día de cada mes (si el mes es más corto, el último día).')+`</div>`+
    `<div id="vq-f-box" style="display:contents">`+fld('vq-f',`<span id="l-vq-f">${req('Fecha de la primera cuota')}</span>`,`<input id="vq-f" type="date" min="2000-01-01" value="${cu.length&&cu[0].fecha_venc<hoy()?esc(cu[0].fecha_venc):''}">`,'<span id="h-vq-f">Las cuotas siguientes vencen el mismo día de cada mes.</span>')+`</div>`+
    `<div class="full hint" id="vq-prev" style="grid-column:1/-1"></div></div>`:'');
-  openModal('Cronograma de cuotas',body,`<button type="button" class="btn" data-act="close">Cerrar</button>${saldo>0?`<button type="submit" class="btn primary">${cu.length?'Rehacer cronograma':'Generar cronograma'}</button>`:''}`,cu.length?`<button type="button" class="btn danger" data-act="v-cron-del" data-id="${lid}">Quitar cronograma</button>`:'');
+  openModal('Cronograma de cuotas',body,`<button type="button" class="btn" data-act="close">Cerrar</button>${saldo>0&&!cu.length?`<button type="submit" class="btn primary">Generar cronograma</button>`:''}`,cu.length?`<button type="button" class="btn danger" data-act="v-cron-del" data-id="${lid}">Quitar cronograma</button>`:'');
   const f=$('#mf');f.dataset.kind='vq';f.dataset.id=lid;cronPrev();
 }
 /* monto a financiar = precio − separación − inicial */
@@ -995,7 +1051,7 @@ function cronSync(){
   if(hf)hf.textContent=D.mod==='Contado'?'Día en que debe pagar el saldo.':'Puede ser una fecha pasada. Las cuotas siguientes vencen el mismo día de cada mes.';
   const fb=$('#vq-fin');if(fb)fb.innerHTML=`<dl class="dl" style="margin:0"><dt>Precio total</dt><dd class="mono">${money2(D.l.precio)}</dd><dt>− Separación</dt><dd class="mono">${money2(D.sep)}</dd><dt>− Inicial</dt><dd class="mono">${money2(D.ini)}</dd><dt><b>${D.mod==='Contado'?'Saldo al contado':'Monto a financiar'}</b></dt><dd class="mono"><b>${money2(Math.max(0,D.fin))}</b></dd></dl>`;
 }
-function cronPrev(){cronSync();const f=$('#mf'),b=$('#vq-prev');if(!b)return;const P=cronPlan(f.dataset.id);if(!P){b.textContent='';return}
+function cronPrev(){if(!$('#vq-mod'))return;cronSync();const f=$('#mf'),b=$('#vq-prev');if(!b)return;const P=cronPlan(f.dataset.id);if(!P){b.textContent='';return}
   const l=V.lot.find(x=>x.id===f.dataset.id),cub=repartir(l.precio,P,pagosDe(l)).filter(e=>e.pagada).length;
   b.textContent=P.length+' cuotas: '+P.slice(0,3).map(q=>fdate(q.fecha_venc)+' '+money2(q.monto)).join(' · ')+(P.length>3?' …':'')+(cub?' · con lo ya pagado quedan cubiertas '+cub+' cuota'+(cub>1?'s':''):'')}
 async function saveCron(){
@@ -1119,7 +1175,7 @@ async function pdfBoleta(id,btn){
   T_('R.U.C : '+e.ruc,167,14,{b:1,s:12,a:'center'});T_('Boleta Electrónica',167,21.5,{s:11,a:'center'});T_('N° '+bolNum(b),167,29,{s:11,a:'center'});
   // datos del cliente
   doc.setLineWidth(0.5);doc.line(L,35,R,35);
-  const lab=[['Señor (es)',b.cli_nombre],['Dirección',b.cli_direccion],['Ciudad',String(b.cli_provincia||'').toUpperCase()],['Distrito',String(b.cli_distrito||'').toUpperCase()],['Vendedor',b.emitido_nombre]];
+  const lab=[['Señor (es)',b.cli_nombre],['Dirección',b.cli_direccion],['Ciudad',String(b.cli_provincia||'').toUpperCase()],['Distrito',String(b.cli_distrito||'').toUpperCase()],['Vendedor',VEND]];
   lab.forEach(([l,v],i)=>{T_(l,L,39+i*3.6,{b:1,s:7.5});T_(doc.splitTextToSize(String(v||''),100)[0],29,39+i*3.6,{s:7.5})});
   const der=[[b.cli_tipo_doc==='RUC'?'R.U.C.':'R.U.C. / DNI',b.cli_num_doc],['Moneda de ingreso','SOL'],['Pago','CONTADO'],['Fecha Documento',dmy(b.fecha_emision)],['Fecha Vencimiento',dmy(b.fecha_emision)]];
   der.forEach(([l,v],i)=>{T_(l,134,39+i*3.6,{b:1,s:7.5});T_(v,165,39+i*3.6,{s:7.5})});
@@ -1173,7 +1229,7 @@ async function pdfTicket(id,btn){
     if(lg){if(draw)doc.addImage(lg,'PNG',CX-17,y,34,21.1);y+=23}
     T_(e.razon_social,{b:1,s:9});T_('R.U.C. '+e.ruc,{b:1});T_(e.direccion,{s:6.5});T_('Tel. '+e.telefono+' · '+e.email,{s:6.5});y+=1;hr();
     T_('BOLETA DE VENTA ELECTRÓNICA',{b:1,s:8.5});T_(bolNum(b),{b:1,s:9});y+=1;hr();
-    kv('Fecha',dmy(b.fecha_emision));kv(b.cli_tipo_doc==='RUC'?'RUC':'DNI',b.cli_num_doc);kv('Cliente',b.cli_nombre);kv('Dirección',b.cli_direccion+', '+b.cli_distrito);kv('Vendedor',b.emitido_nombre);kv('Pago','CONTADO · SOL');hr();
+    kv('Fecha',dmy(b.fecha_emision));kv(b.cli_tipo_doc==='RUC'?'RUC':'DNI',b.cli_num_doc);kv('Cliente',b.cli_nombre);kv('Dirección',b.cli_direccion+', '+b.cli_distrito);kv('Vendedor',VEND);kv('Pago','CONTADO · SOL');hr();
     T_('1 UN  '+b.prod_codigo+'  '+b.prod_descripcion,{a:'l',s:7});T_(b.lote_texto,{a:'l',s:7});T_('S/ '+m2(b.total),{a:'r',b:1});hr();
     kv(b.afectacion,'S/ '+m2(b.total));kv('IGV','S/ 0.00');doc.setFontSize(9);doc.setFont('helvetica','bold');if(draw){doc.text('TOTAL',M,y+1);doc.text('S/ '+m2(b.total),W-M,y+1,{align:'right'})}y+=5;
     T_(enLetras(b.total),{s:6.5});hr();T_(b.comentario,{s:6.5,a:'l'});y+=2;
@@ -1290,9 +1346,10 @@ document.addEventListener('click',ev=>{
   else if(a==='v-ver-cli')verCli(id);
   else if(a==='v-cq-clear'){V.cq='';render()}
   else if(a==='v-ftab')fichaTab(id);
+  else if(a==='v-cronpop')openCronPop(id);
   else if(a==='v-cf-clear'){V.fq='';V.cpro='';V.csit='';V.page=1;render()}
-  else if(a==='v-go-cob'){const c_=cliBy(id);V.cq=c_?c_.num_doc:'';V.cpid='';V.tab='cobranza';C.closeModal();C.setRoute('ventas')}
-  else if(a==='v-cron-form'){const f_=$('#vq-form');if(f_)f_.style.display=f_.style.display==='none'?'contents':'none'}
+  else if(a==='v-go-cob'){closePop();const c_=cliBy(id);V.cq=c_?c_.num_doc:'';V.cpid='';V.tab='cobranza';C.closeModal();C.setRoute('ventas')}
+
   else if(a==='v-page'){V.page=Number(id)||1;render()}
   else if(a==='v-exp-cli')expCli();
   else if(a==='v-imp')pickFile();
@@ -1317,7 +1374,7 @@ document.addEventListener('click',ev=>{
   else if(a==='v-ver-bol')verBol(id);
   else if(a==='v-pdf')pdfBoleta(id,b);
   else if(a==='v-ticket')pdfTicket(id,b);
-  else if(a==='v-cron')openCron(id);
+  else if(a==='v-cron'){closePop();openCron(id)}
   else if(a==='v-cron-del'){b.outerHTML=`<span class="hint" style="align-self:center">¿Quitar todas las cuotas?</span> <button type="button" class="btn danger" data-act="v-cron-del2" data-id="${id}">Sí, quitar</button>`}
   else if(a==='v-cron-del2')delCron(id);
   else if(a==='v-exp-cob')expCob();
@@ -1347,9 +1404,11 @@ document.addEventListener('input',ev=>{
   if(t.id==='v-doc'){t.value=t.value.replace(/\D/g,'');cliSync()}
   if(t.id==='v-tel'||t.id==='v-cdni'||t.id==='vx-ruc'||t.id==='vx-tel')t.value=t.value.replace(/\D/g,'');
   if(t.id==='ve-monto')t.dataset.auto='0';
+  if(t.id==='ve-pdoc'||t.id==='vr-pdoc')t.value=t.value.replace(/\D/g,'');
   if(f.dataset.kind==='ve')emitSync(t.id==='ve-cliq'?'ve-cliq':t.id==='ve-monto'?'ve-monto':'');
   if(f.dataset.kind==='vq')cronPrev();
-  if(f.dataset.kind==='vr'&&(t.id==='vr-cliq'||t.id==='vr-monto'))antSync(t.id);
+  if(f.dataset.kind==='vr'&&(t.id==='vr-cliq'||t.id==='vr-monto'||t.id==='vr-pdoc'))antSync(t.id);
+  if(f.dataset.kind==='ve'&&t.id==='ve-pdoc')payerSync('ve');
   const e=$('#e-'+t.id);if(e&&e.textContent)e.textContent='';
 });
 document.addEventListener('change',ev=>{
@@ -1371,6 +1430,7 @@ document.addEventListener('change',ev=>{
   if(f.dataset.kind==='vq')cronPrev();
   if(f.dataset.kind==='ve')emitSync(t.id==='ve-proy'||t.id==='ve-cli'||t.id==='ve-lot'||t.id==='ve-tipo'?t.id:'');
   if(f.dataset.kind==='vr')antSync(t.id);
+  if(t.id==='ve-otro')payerSync('ve');
   if(t.id==='v-dep'||t.id==='v-prov')cliCascade(t.id);
   if(t.id==='v-cony')cliSync();
   if(t.id==='v-proy'){const s_=$('#v-lote');s_.innerHTML=cliLotOpts(t.value);s_.disabled=!t.value}
