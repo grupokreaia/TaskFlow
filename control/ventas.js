@@ -729,8 +729,9 @@ function cuotaSync(l,changed){
       (cb&&m+0.001>=P.min?'<br>Con '+money2(m)+': '+(cb.hasta>cb.desde?'cubre las cuotas '+cb.desde+' a '+cb.hasta:'cubre la cuota '+cb.desde)+(cb.adel?' y adelanta '+money2(cb.adel)+' a las últimas cuotas':'')+'.':'')}
 }
 /* suma abonada de un lote (boletas no anuladas) */
-/* ej.: CUOTAS 1 A 3 PAGADAS CON S/ 500.00 ADICIONAL A LA CUOTA 5 (lo que sobra reduce la última cuota) */
-const cuotaTxt=b=>b.cuota_nro?((b.cuota_hasta&&b.cuota_hasta>b.cuota_nro?'CUOTAS '+b.cuota_nro+' A '+b.cuota_hasta+' PAGADAS':'CUOTA '+b.cuota_nro+' PAGADA')+(Number(b.cuota_adelanto)>0?' CON S/ '+Number(b.cuota_adelanto).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' ADICIONAL A LA CUOTA '+b.cuota_total:'')):'';
+/* ej.: 7 cuotas de S/ 1000, pagó 1 y 2; paga S/ 3500 → «CUOTAS 3 A 5 PAGADAS CON S/ 500.00 ADICIONAL DE CUOTA 5»
+   (la cuota 5 recibe S/ 1500; ese adicional reduce el final: la cuota 6 sigue en S/ 1000 y la 7 queda en S/ 500) */
+const cuotaTxt=b=>b.cuota_nro?((b.cuota_hasta&&b.cuota_hasta>b.cuota_nro?'CUOTAS '+b.cuota_nro+' A '+b.cuota_hasta+' PAGADAS':'CUOTA '+b.cuota_nro+' PAGADA')+(Number(b.cuota_adelanto)>0?' CON S/ '+Number(b.cuota_adelanto).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' ADICIONAL DE CUOTA '+(b.cuota_hasta||b.cuota_nro):'')):'';
 const pagBol=lid=>V.bol.filter(b=>b.lote_id===lid&&!b.anulada).reduce((a,b)=>a+aporte(b),0);
 /* pagado del lote = lo pagado antes de este sistema + boletas no anuladas */
 const abonado=lid=>{const l=V.lot.find(x=>x.id===lid);return (l?Number(l.pagado_previo||0):0)+pagBol(lid)};
