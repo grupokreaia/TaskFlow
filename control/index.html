@@ -647,6 +647,9 @@ function buildAlerts(C){
     const early=years().filter(y=>first&&y<first&&(m.byY[y]||0)>0);
     if(early.length)add('m',p.nombre+': ventas en años anteriores al inicio del proyecto','Hay escrituras en '+early.join(', ')+' y el proyecto empieza en '+first+'.',{tab:'escrituras'});
   });
+  if(window.VB&&VB.escPend){const ep=VB.escPend();
+    if(ep.sin.length)add('a',ep.sin.length+' lote(s) pagado(s) sin escritura','En Ventas y boletas ya se cobró todo el precio. Regístralos desde la pestaña Escrituras.',{tab:'escrituras'});
+    if(ep.saldo.length)add('a',ep.saldo.length+' lote(s) con escritura y saldo por cobrar','Tienen escritura registrada, pero en Ventas y boletas aún deben parte del precio.',{tab:'escrituras'})}
   PR.forEach(p=>{
     if(!(p.tipos||[]).length)add('m',p.nombre+': falta el tipo de proyecto','Marca al menos una opción.',{edit:{k:'p',id:p.id}});
     if(!(num(p.importe)>0))add('a',p.nombre+': falta el importe de la compra','',{edit:{k:'p',id:p.id}});
@@ -960,6 +963,7 @@ function openMovK(tipo,id){
 function fillLotes(){
   const dl=$('#dl-lote');if(!dl)return;
   const pid=gv('m-proy'),opts=[];
+  const dv_=String(gv('m-dni')||'').trim();if(window.VB&&VB.cliLotes&&dv_)VB.cliLotes(dv_).filter(x=>x.pid===pid).forEach(x=>opts.push(x.lote));
   S.C.esc.filter(e=>e.proyectoId===pid).forEach(e=>e._l.forEach(l=>opts.push((zonaTxt(e)?zonaTxt(e).toUpperCase()+'-':'')+l)));
   dl.innerHTML=Array.from(new Set(opts)).map(o=>`<option value="${esc(o)}"></option>`).join('');
 }
@@ -995,13 +999,28 @@ function kInput(ev){
     const v=t.value.trim(),h=$('#h-dni'),ty=validDoc(v);
     if(h)h.textContent=!v?'':ty?('Documento válido: '+ty):((v.length===8||v.length===11)?'El número no es válido.':'Escribe 8 dígitos (DNI) u 11 (RUC).');
     const nm=ty&&cliReg(S.KC.clientes)[v];if(nm&&!gv('m-cli'))$('#m-cli').value=nm;
+    /* cliente de Ventas: propone su proyecto y su lote */
+    const ls=ty&&window.VB&&VB.cliLotes?VB.cliLotes(v):[];
+    if(ls.length){const ps=$('#m-proy');if(ps&&!ps.value&&ls.every(x=>x.pid===ls[0].pid)&&[...ps.options].some(o=>o.value===ls[0].pid)){ps.value=ls[0].pid;const w=$('#w-proyotro');if(w)w.hidden=true}
+      const mine=ls.filter(x=>x.pid===gv('m-proy'));if(mine.length===1&&!gv('m-lote'))$('#m-lote').value=mine[0].lote;
+      if(h)h.textContent+=' · Lotes en Ventas: '+ls.map(x=>x.lote).join(', ');}
+    fillLotes();
   }
+  if(t.id==='m-lote'||t.id==='m-proy')kLoteDueno();
   updatePreviewK();
+}
+/* lote elegido: si en Ventas tiene cliente, completa su DNI o RUC y su nombre */
+function kLoteDueno(){
+  const d=window.VB&&VB.loteDueno?VB.loteDueno(gv('m-proy'),gv('m-lote')):null;if(!d)return;
+  const i=$('#m-dni'),c=$('#m-cli');
+  if(i&&!i.value.trim()){i.value=d.doc;const h=$('#h-dni');if(h)h.textContent='Cliente del lote en Ventas y boletas'}
+  if(c&&!c.value.trim()&&i&&i.value.trim()===d.doc)c.value=d.nombre;
 }
 function kChange(ev){
   const t=ev.target;
   if(t.type==='checkbox'&&t.closest('#m-adj')){const l=t.closest('.adjrow').querySelector('.adjlink');l.hidden=!t.checked;if(t.checked)l.focus();else l.value=''}
   if(t.id==='m-proy'){const w=$('#w-proyotro');if(w)w.hidden=t.value!=='__otro';fillLotes()}
+  if(t.id==='m-lote'||t.id==='m-proy')kLoteDueno();
   updatePreviewK();
 }
 function saveMovK(){
@@ -1605,7 +1624,22 @@ function bConc(){
     <tr><td><b>Saldo según el libro (calculado)</b></td><td class="n"><b>${bm(BC.libro)}</b></td></tr>
     <tr><td><b>Saldo según el estado de cuenta</b></td><td class="n"><b>${BC.se==null?'—':bm(BC.se)}</b></td></tr>
     <tr><td><b>Diferencia</b></td><td class="n" style="color:${dif==null||dif===0?'inherit':'var(--bad)'}"><b>${dif==null?'—':bm(dif)}</b></td></tr></tbody></table></div>
-   ${dif!=null&&dif!==0?`<p class="hint" style="margin-top:10px">Una diferencia suele venir de un movimiento que falta, un importe mal digitado, un ITF o comisión sin registrar, o un saldo inicial incorrecto. Compara el estado de cuenta contra la lista de movimientos.</p>`:''}</div>`;
+   ${dif!=null&&dif!==0?`<p class="hint" style="margin-top:10px">Una diferencia suele venir de un movimiento que falta, un importe mal digitado, un ITF o comisión sin registrar, o un saldo inicial incorrecto. Compara el estado de cuenta contra la lista de movimientos.</p>`:''}</div>`+bConcBol();
+}
+/* abonos de las boletas (Ventas y boletas) contra los ingresos del Banco, por N.° de operación, en todas las cuentas */
+function bConcBol(){
+  const R=window.VB&&VB.conciliar?VB.conciliar(S.b.all):null;if(!R)return '';
+  const n=R.ok.length+R.dif.length+R.sinDep.length+R.sinBol.length;
+  if(!n)return `<div class="card"><h2>Boletas y depósitos</h2><p class="hint">Aún no hay abonos de boletas con número de operación para comparar.</p></div>`;
+  const money2b=v=>money(v,'PEN',2),tb=(h,rows,m)=>`<div class="scroll"><table${m?' data-min="3"':''}><thead><tr>${h}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const sec=(t,pill,sub,body)=>`<details style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px" ${pill==='ok'?'':'open'}><summary style="cursor:pointer"><b>${t}</b> <span class="pill ${pill}">${body.n}</span></summary><p class="sub">${sub}</p>${body.h}</details>`;
+  const hA='<th>N.° operación</th><th class="n">Fecha abono</th><th data-p="1">Cliente</th><th data-p="0">Lote</th><th class="n" data-p="3">Boletas</th>';
+  const rA=(o,x)=>`<tr><td class="mono">${esc(o.op)}</td><td class="n">${fdate(o.fecha)}</td><td class="wrap">${esc(o.cli)}</td><td class="wrap">${esc(o.lote)}</td><td class="n">${money2b(o.monto)}</td>${x||''}</tr>`;
+  return `<div class="card"><h2>Boletas y depósitos</h2><p class="sub">Cruza el N.° de operación de cada abono de boleta con los ingresos del Banco (todas las cuentas).</p>
+   ${sec('Boletas sin depósito en el Banco','a','El abono de la boleta no aparece como ingreso en el Banco. Registra el ingreso o corrige el N.° de operación.',{n:R.sinDep.length,h:R.sinDep.length?tb(hA,R.sinDep.map(o=>rA(o)).join('')):'<p class="hint">Ninguna.</p>'})}
+   ${sec('Importe distinto','c','El N.° de operación coincide, pero los importes no.',{n:R.dif.length,h:R.dif.length?tb(hA.replace('<th class="n">Fecha abono','<th class="n" data-p="0">Fecha abono')+'<th class="n" data-p="3">Banco</th>',R.dif.map(o=>rA(o,`<td class="n" style="color:var(--bad)">${money2b(o.banco)}</td>`)).join(''),1):'<p class="hint">Ninguno.</p>'})}
+   ${sec('Depósitos sin boleta','a','Ingresos de clientes o proyectos de Ventas que no tienen boleta con ese N.° de operación.',{n:R.sinBol.length,h:R.sinBol.length?tb('<th>N.° operación</th><th class="n">Fecha</th><th data-p="1">Quién depositó</th><th data-p="0">Proyecto</th><th class="n" data-p="3">Importe</th>',R.sinBol.map(o=>`<tr><td class="mono">${esc(o.op)||'<span class="small warn">sin número</span>'}</td><td class="n">${fdate(o.fecha)}</td><td class="wrap">${esc(o.cli)}</td><td class="wrap">${esc(o.proy)}</td><td class="n">${money2b(o.monto)}</td></tr>`).join('')):'<p class="hint">Ninguno.</p>'})}
+   ${sec('Conciliados','ok','Boleta y depósito con el mismo N.° de operación e importe.',{n:R.ok.length,h:R.ok.length?tb(hA,R.ok.map(o=>rA(o)).join('')):'<p class="hint">Ninguno.</p>'})}</div>`;
 }
 
 function bCalidad(){
@@ -2433,7 +2467,13 @@ function tResumen(){
     <div class="track" role="img" aria-label="${esc(p.nombre)}: ${nf(m.avance*100,1)} por ciento vendido"><div class="fill ${m.pend<0?'over':''}" style="width:${w}%"></div></div></div>`}).join('')||'<p class="hint">Sin proyectos de lotización o habilitación.</p>';
   const mz=C.porMz.length?`<div class="scroll"><table><thead><tr><th>Proyecto</th><th>Manzana / etapa</th><th class="n">Lotes</th><th class="n">Importe</th><th class="n">Por lote</th></tr></thead><tbody>${C.porMz.map(o=>`<tr><td>${esc(C.pName(o.pid))}</td><td class="mono">${esc(o.mz)||'<span class="small">sin definir</span>'}</td><td class="n">${o.n}</td><td class="n">${money(o.imp,'PEN',0)}</td><td class="n">${o.n?money(o.imp/o.n,'PEN',0):'-'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Aún no hay escrituras registradas.</p>';
   const top=C.alerts.filter(a=>a.sev!=='i').slice(0,5).map(a=>`<div class="alert"><span class="pill ${a.sev}">${SEV[a.sev].n}</span><div><b>${esc(a.t)}</b>${a.d?`<span class="d">${esc(a.d)}</span>`:''}</div><button class="btn sm" data-act="go" data-i="${C.alerts.indexOf(a)}">Revisar</button></div>`).join('');
-  return kpis+`<div class="grid2">
+  const CP=window.VB&&VB.cobroProy?VB.cobroProy():[];
+  const cobro=CP.length?(()=>{const t=CP.reduce((a,o)=>({precio:a.precio+o.precio,cobrado:a.cobrado+o.cobrado,saldo:a.saldo+o.saldo,n:a.n+o.n}),{precio:0,cobrado:0,saldo:0,n:0});
+    return `<div class="card"><h2>Avance de cobro por proyecto</h2><p class="sub">Lotes con cliente en Ventas y boletas: precio, lo cobrado con boletas (y lo pagado antes) y el saldo.</p>
+    ${CP.map(o=>{const w=o.precio?Math.max(0,Math.min(100,o.cobrado/o.precio*100)):0;return `<div class="prog" title="${esc(o.nombre)}: ${nf(w,1)}% cobrado"><div class="prog-top"><span class="nm">${esc(o.nombre)}</span><span class="mono">${nf(w,1)}%</span></div><div class="track" role="img" aria-label="${esc(o.nombre)}: ${nf(w,1)} por ciento cobrado"><div class="fill" style="width:${w}%"></div></div></div>`}).join('')}
+    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Proyecto</th><th class="n">Lotes</th><th class="n" data-p="1">Precio</th><th class="n" data-p="2">Cobrado</th><th class="n" data-p="3">Saldo</th></tr></thead><tbody>${CP.map(o=>`<tr><td class="wrap">${esc(o.nombre)}${o.venc?`<span class="small" style="color:var(--bad)">${o.venc} lote${o.venc>1?'s':''} con cuota vencida</span>`:''}</td><td class="n">${nf(o.n)}</td><td class="n">${money(o.precio)}</td><td class="n">${money(o.cobrado)}</td><td class="n"><b>${money(o.saldo)}</b></td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Totales</td><td class="n">${nf(t.n)}</td><td class="n">${money(t.precio)}</td><td class="n">${money(t.cobrado)}</td><td class="n">${money(t.saldo)}</td></tr></tfoot></table></div></div>`})():'';
+  return kpis+cobro+`<div class="grid2">
     <div class="card"><h2>Avance de ventas por proyecto</h2>${prog}</div>
     <div class="card"><h2>Escrituras por mes</h2><p class="sub">Importe de venta con escritura, ${fdate(S.cfg.periodoDesde)} al ${fdate(S.cfg.periodoHasta)}</p>${chartMeses(C)}</div></div>
   <div class="grid2"><div class="card"><h2>Ventas por manzana</h2>${mz}</div>
@@ -2507,7 +2547,12 @@ function tEscrituras(){
   const f=S.fEsc;const list=C.esc.filter(e=>!f||e.proyectoId===f);
   const opts=`<option value="">Todos los proyectos</option>`+S.proyectos.map(p=>`<option value="${p.id}" ${f===p.id?'selected':''}>${esc(p.nombre)}</option>`).join('');
   const bar=`<div class="toolbar"><div class="grp"><label class="hint" for="fesc">Ver</label><select id="fesc" data-act-in="fesc" class="cell-in" style="width:auto;text-align:left">${opts}</select></div><button class="btn primary" data-act="new-e">Nueva escritura</button></div>`;
-  if(!C.esc.length)return bar+`<div class="empty"><b>Sin escrituras registradas</b><span>Si no hubo ventas con escritura entre el ${fdate(S.cfg.periodoDesde)} y el ${fdate(S.cfg.periodoHasta)}, queda como confirmación de que no hubo ventas.</span></div>`;
+  const ep=window.VB&&VB.escPend?VB.escPend():{sin:[],saldo:[]},epf=a=>a.filter(o=>!f||o.pid===f);
+  const epSin=epf(ep.sin),epSal=epf(ep.saldo);
+  const epRow=(o,btn)=>`<tr><td class="wrap"><b>${esc(o.cod)}</b> · ${esc(o.lote)}</td><td class="wrap">${esc(o.cli)}${o.doc?'<span class="small mono">'+esc(o.doc)+'</span>':''}</td><td class="n">${money(o.precio)}</td>${btn?`<td class="act"><button class="btn sm primary" data-act="e-from-lot" data-id="${o.id}">Registrar escritura</button></td>`:`<td class="n" style="color:var(--bad)">${money(o.saldo)}</td>`}</tr>`;
+  const epCard=(epSin.length?`<div class="card"><h2>Lotes pagados sin escritura <span class="pill a">${epSin.length}</span></h2><p class="sub">En Ventas y boletas ya se cobró todo el precio. «Registrar escritura» abre el formulario con el proyecto, el lote, el importe y el cliente.</p><div class="scroll"><table><thead><tr><th>Lote</th><th>Cliente</th><th class="n">Precio</th><th></th></tr></thead><tbody>${epSin.map(o=>epRow(o,true)).join('')}</tbody></table></div></div>`:'')
+    +(epSal.length?`<div class="card"><h2>Escrituras con saldo por cobrar <span class="pill a">${epSal.length}</span></h2><p class="sub">Tienen escritura registrada, pero en Ventas y boletas el cliente aún debe parte del precio.</p><div class="scroll"><table><thead><tr><th>Lote</th><th>Cliente</th><th class="n">Precio</th><th class="n">Saldo</th></tr></thead><tbody>${epSal.map(o=>epRow(o,false)).join('')}</tbody></table></div></div>`:'');
+  if(!C.esc.length)return bar+epCard+`<div class="empty"><b>Sin escrituras registradas</b><span>Si no hubo ventas con escritura entre el ${fdate(S.cfg.periodoDesde)} y el ${fdate(S.cfg.periodoHasta)}, queda como confirmación de que no hubo ventas.</span></div>`;
   const rows=list.map((e,i)=>`<tr><td class="n">${i+1}</td><td class="wrap">${esc(C.pName(e.proyectoId))}${e._nro?'<span class="small mono">escritura '+esc(e._nro)+'</span>':''}</td>
     <td class="n">${fdate(e.fecha)}${e._fuera?'<span class="small warn">fuera del periodo</span>':''}</td><td class="mono">${esc(zonaTxt(e))||'<span class="small">–</span>'}</td>
     <td class="wrap"><div class="chips">${e._l.map(l=>`<span class="chip ${e._dup.includes(l)?'dup':''}">${esc(l)}</span>`).join('')}</div></td>
@@ -2515,7 +2560,7 @@ function tEscrituras(){
     <td class="act">${detBtn('e',e.id)}</td></tr>`).join('');
   const n=list.reduce((a,e)=>a+e._n,0),imp=list.reduce((a,e)=>a+e._imp,0);
   const nEsc=new Set(list.map(e=>e._nro?e.proyectoId+'|'+e._nro.toUpperCase():e.id)).size;
-  return bar+`<div class="note">Cada fila es <b>un lote</b>. Si varios lotes se vendieron en la misma escritura, repite su N.° de escritura y su fecha (con "Guardar y agregar otro lote" se copian solos).</div><div class="scroll"><table><thead><tr><th class="n">N.°</th><th>Proyecto</th><th class="n">Fecha</th><th>Manzana / etapa</th><th>Lote</th><th class="n">Importe</th><th></th></tr></thead><tbody>${rows}</tbody>
+  return bar+epCard+`<div class="note">Cada fila es <b>un lote</b>. Si varios lotes se vendieron en la misma escritura, repite su N.° de escritura y su fecha (con "Guardar y agregar otro lote" se copian solos).</div><div class="scroll"><table><thead><tr><th class="n">N.°</th><th>Proyecto</th><th class="n">Fecha</th><th>Manzana / etapa</th><th>Lote</th><th class="n">Importe</th><th></th></tr></thead><tbody>${rows}</tbody>
   <tfoot><tr><td></td><td colspan="4">Total (${n} lotes · ${nEsc} escrituras)</td><td class="n">${money(imp)}</td><td></td></tr></tfoot></table></div>`;
 }
 
@@ -2949,7 +2994,7 @@ function openEscritura(id,pre){
    fld('e-proyecto','Proyecto',`<select id="e-proyecto">${popts}</select>`,'',true)+
    fld('e-fecha','Fecha de la escritura',`<input id="e-fecha" type="date" value="${esc(e.fecha||'')}">`)+
    fld('e-nro','N.° de escritura',`<input id="e-nro" value="${esc(e.nroEscritura||'')}" autocomplete="off">`,'Opcional. Repítelo en los lotes que se vendieron en la misma escritura.')+
-   fld('e-lotes','Lote (manzana o etapa y número)',loteCtl(e.proyectoId,id&&e.lotes?{t:zonaTipo(e),z:(e.mz||'').toUpperCase(),l:e.lotes}:null,id||''),'Elige el lote de la lista registrada en el proyecto. Un solo lote por registro; los ya vendidos aparecen bloqueados.',true)+
+   fld('e-lotes','Lote (manzana o etapa y número)',loteCtl(e.proyectoId,e.lotes?{t:zonaTipo(e),z:(e.mz||'').toUpperCase(),l:e.lotes}:null,id||''),'Elige el lote de la lista registrada en el proyecto. Un solo lote por registro; los ya vendidos aparecen bloqueados.',true)+
    fld('e-importe','Importe de la venta de este lote (S/)',`<input id="e-importe" type="number" min="0" step="0.01" inputmode="decimal" value="${e.importe==null?'':esc(e.importe)}">`)+
    fld('e-obs','Observaciones',`<input id="e-obs" value="${esc(e.obs||'')}">`)+
    `<div class="preview" id="e-prev" aria-live="polite"></div>`;
@@ -2966,6 +3011,9 @@ function escChecks(){
   const hermanos=(pid&&nro)?S.C.esc.filter(e=>e.id!==id&&e.proyectoId===pid&&e._nro.toUpperCase()===nro.toUpperCase()):[];
   return {pid,mz,tipo,lotes,dup,nro,hermanos};
 }
+/* precio del lote en Proyectos › Lotes en venta (Ventas y boletas) */
+const escLoteInfo=()=>{const k=gv('e-lotes');return k&&window.VB&&VB.loteInfo?VB.loteInfo(gv('e-proyecto'),k):null};
+function escImpAuto(){const i=escLoteInfo(),el=$('#e-importe');if(!el||!i||!(i.precio>0))return;if(!el.value||el.dataset.auto==='1'){el.value=i.precio;el.dataset.auto='1'}}
 function updatePreview(){
   const box=$('#e-prev');if(!box)return;
   const zt=$('#e-mztipo'),zv=$('#e-mz');
@@ -2978,6 +3026,10 @@ function updatePreview(){
   if(hermanos.length)h+=`<div>Esta escritura ya tiene ${hermanos.length} lote${hermanos.length>1?'s':''}: ${hermanos.map(o=>esc((zonaTxt(o)?zonaTxt(o)+' · ':'')+'lote '+o.lotes)).join(', ')}.</div>`;
   if(dup.length)h+=`<div style="color:var(--bad)">Ya registrado: ${dup.map(d=>esc(d.l)+(d.o?' (escritura del '+fdate(d.o.fecha)+')':' (repetido)')).join(', ')}.</div>`;
   if(hermanos.length&&f&&hermanos.some(o=>o.fecha!==f))h+=`<div style="color:var(--hi)">Los otros lotes de esta escritura tienen otra fecha (${fdate(hermanos[0].fecha)}).</div>`;
+  const li=lotes.length===1?escLoteInfo():null;
+  if(li){if(li.cli)h+=`<div>Cliente en Ventas: <b>${esc(li.cli)}</b>${li.doc?' · '+esc(li.doc):''}</div>`;
+    if(li.precio>0&&imp>0&&Math.abs(imp-li.precio)>0.005)h+=`<div style="color:var(--hi)">El importe no coincide con el precio del lote en «Lotes en venta» (${money(li.precio)}).</div>`;
+    if(li.saldo>0.005)h+=`<div style="color:var(--hi)">En Ventas este lote aún tiene saldo por cobrar de ${money(li.saldo)}.</div>`}
   if(f&&(f<S.cfg.periodoDesde||f>S.cfg.periodoHasta))h+=`<div style="color:var(--hi)">La fecha está fuera del periodo ${fdate(S.cfg.periodoDesde)} a ${fdate(S.cfg.periodoHasta)}. Se puede guardar y quedará marcada.</div>`;
   box.innerHTML=h;
 }
@@ -3462,6 +3514,7 @@ document.addEventListener('click',ev=>{
   if(a==='new-p'){openProyecto();return}
   if(a==='edit-p'){openProyecto(id);return}
   if(a==='new-e'){openEscritura();return}
+  if(a==='e-from-lot'){const pre=window.VB&&VB.escPre?VB.escPre(id):null;if(pre){openEscritura(null,pre);const el=$('#e-importe');if(el)el.dataset.auto='1';updatePreview()}return}
   if(a==='e-more'){S.eMore=true;$('#mf').requestSubmit();return}
   if(a==='edit-e'){openEscritura(id);return}
   if(a==='new-s'){openServicio();return}
@@ -3484,7 +3537,7 @@ document.addEventListener('submit',ev=>{
 document.addEventListener('input',ev=>{
   const f=ev.target.closest&&ev.target.closest('#mf');
   if(f&&f.dataset.kind==='p'&&ev.target.id==='p-lotesTotal')updateLotesSt();
-  if(f&&f.dataset.kind==='e'){if(ev.target.id==='e-proyecto')refreshLotes();updatePreview()}
+  if(f&&f.dataset.kind==='e'){if(ev.target.id==='e-proyecto')refreshLotes();if(ev.target.id==='e-importe')ev.target.dataset.auto='';if(ev.target.id==='e-lotes'||ev.target.id==='e-proyecto')escImpAuto();updatePreview()}
   if(f&&f.dataset.kind==='km')kInput(ev);
   if(f&&f.dataset.kind==='ac')aInput(ev);
   if(f&&f.dataset.kind==='bm')bInput(ev);

@@ -340,10 +340,12 @@ function verCli(id,pane){
    ['Distrito, provincia y departamento',esc([c.distrito,c.provincia,c.departamento].join(', '))],['Teléfono',esc(c.telefono)],['Email',esc(c.email)]];
   if(c.tipo_doc==='DNI')dat.push(['Cónyuge',c.tiene_conyuge?esc(c.conyuge_nombre+' · DNI '+c.conyuge_dni):'No tiene']);
   dat.push(['Estado',c.activo?'<span class="pill ok">Activo</span>':'<span class="pill b">Inactivo</span>'],['Lotes',r.L.length?r.L.map(lotLine).join(''):'<span class="small">Sin lote vinculado.</span>']);
+  const rg=regalosDe(c);dat.push(['Regalos recibidos (Kardex)',rg.length?rg.map(g=>`<div class="small">${fdate(g.fecha)} · ${esc(g.prod)} × ${g.q}${g.lote?' · '+esc((g.proy?g.proy+' ':'')+g.lote):''}</div>`).join(''):'<span class="small">Ninguno.</span>']);
   const lots=r.L.length?r.L.map(l=>{const pg=abonado(l.id),cu=V.cuo.filter(q=>q.lote_id===l.id),venc=cu.filter(q=>cuotaEst(q)==='Vencida').length,np=cu.filter(q=>cuotaEst(q)==='Pagada').length;
     return `<div class="vc-lot"><div class="row"><b>${esc(projCod(l.proyecto_id))} · ${esc(loteTxt(l))}</b>${estPill(l.estado)}</div>
      <div class="vc-nums"><div><span>Precio</span><b class="mono">${money2(l.precio)}</b></div><div><span>Pagado</span><b class="mono">${money2(pg)}</b></div><div><span>Saldo</span><b class="mono">${money2(Math.max(0,Number(l.precio)-pg))}</b></div></div>
      <div class="row"><span>Modalidad: <b>${esc(modTxt(l))}</b></span><button type="button" class="btn sm" data-act="v-modlot" data-id="${l.id}">📝 ${l.modalidad?'Cambiar modalidad':'Definir modalidad'}</button></div>
+     <div class="row"><span>Escritura: ${tieneEsc(l)?'<b>registrada</b>':Number(l.precio)>0&&pg>=Number(l.precio)-0.005?'<b style="color:var(--hi)">pendiente (lote pagado)</b>':'aún no'}</span></div>
      <div class="row"><span>${cu.length?`Cronograma: ${np}/${cu.length} cuotas pagadas${venc?` · <span style="color:var(--bad)">${venc} vencida${venc>1?'s':''}</span>`:''}`:'Sin cronograma'}</span>${cu.length?`<button type="button" class="btn sm" data-act="v-cronpop" data-id="${l.id}">Ver cronograma</button>`:`<button type="button" class="btn sm" data-act="v-cron" data-id="${l.id}">Generar cronograma</button>`}</div></div>`}).join('')
     :'<div class="empty"><b>Sin lote vinculado</b><span>Agrégale un lote con «Editar».</span></div>';
   const B=V.bol.filter(b=>b.cliente_id===id);
@@ -408,7 +410,7 @@ function vLotes(pid){
   if(!L.length)return `<div class="card"><h2>Lotes · ${esc(p.nombre)}</h2><div class="empty"><b>Este proyecto aún no tiene su lista de lotes</b><span>Regístrala en la pestaña «Proyectos» (botón «Registrar lotes» del proyecto).</span><button class="btn primary" data-act="v-go-proy">Ir a la pestaña Proyectos</button></div></div>`;
   const list=L.filter(x=>!V.fest||(V.fest==='Sin datos'?!x.v:x.v&&x.v.estado===V.fest));
   const rows=list.map(x=>{const v=x.v,cl=v&&v.cliente_id&&cliBy(v.cliente_id);
-    const warn=x.escritura&&(!v||v.estado!=='Vendido')?' <span class="pill a" title="Este lote tiene escritura registrada en Control">Con escritura</span>':x.escritura?' <span class="pill b">Con escritura</span>':'';
+    const warn=x.escritura&&(!v||v.estado!=='Vendido')?' <span class="pill a" title="Este lote tiene escritura registrada en Control">Con escritura</span>':x.escritura?' <span class="pill b">Con escritura</span>':v&&v.cliente_id&&Number(v.precio)>0&&saldoLote(v)<=0.005&&!esPrueba(pid)?' <span class="pill a" title="El lote está pagado y aún no tiene escritura en Control">Pagado sin escritura</span>':'';
     return `<tr><td class="wrap"><b>${esc(zLbl(x.t,x.z)==='Sin manzana ni etapa'?'':zLbl(x.t,x.z)+' · ')}Lote ${esc(x.l)}</b>${warn}</td><td class="n">${v?esc(Number(v.area).toLocaleString('en-US',{maximumFractionDigits:2}))+' m²':''}</td><td class="n">${v?money2(v.precio):''}</td>
      <td>${v?estPill(v.estado):'<span class="pill m">Sin datos</span>'}</td><td class="wrap">${cl?`<button type="button" class="btn sm ghost" style="text-align:left;padding:2px 6px" data-act="v-ver-cli" data-id="${cl.id}" title="Ver ficha en Clientes">${esc(cl.nombres)}</button><span class="small mono">${esc(cl.num_doc)}</span>`:'<span class="small">Sin cliente</span>'}</td>
      <td class="act"><button class="btn sm" data-act="v-edit-lot" data-id="${esc(x.k)}">${v?'Editar':'Completar'}</button></td></tr>`}).join('');
@@ -1440,7 +1442,80 @@ document.addEventListener('change',ev=>{
 
 /* {documento: nombre} de los clientes activos, para que otros apartados (Kardex, Banco) completen el nombre */
 function clientes(){const o={};V.cli.forEach(c=>{if(c.activo)o[c.num_doc]=c.nombres});return o}
+/* ---------- enlaces con Proyectos (escrituras), Banco y Kardex ---------- */
+const saldoLote=l=>Math.max(0,Number(l.precio||0)-abonado(l.id));
+const kParse=k=>{const a=String(k||'').split('|');return a.length===3?{t:a[0],z:a[1],l:a[2]}:{t:'',z:'',l:a[a.length-1]}};
+const escSet=()=>{const s=new Set();(S.escrituras||[]).forEach(e=>parseLotes(e.lotes).forEach(x=>s.add(e.proyectoId+'#'+lkey(zonaTipo(e),e.mz,x))));return s};
+const tieneEsc=l=>escSet().has(l.proyecto_id+'#'+l.lote_key);
+/* lotes cobrados al 100 % sin escritura y lotes con escritura que aún deben */
+function escPend(){
+  const o={sin:[],saldo:[]};if(!V.ready)return o;const ks=escSet();
+  V.lot.forEach(l=>{if(!l.cliente_id||esPrueba(l.proyecto_id)||!(Number(l.precio)>0))return;
+    const s=saldoLote(l),has=ks.has(l.proyecto_id+'#'+l.lote_key),c=cliBy(l.cliente_id)||{};
+    const r={id:l.id,pid:l.proyecto_id,cod:projCod(l.proyecto_id),lote:loteTxt(l),cli:c.nombres||'',doc:c.num_doc||'',precio:Number(l.precio),saldo:s};
+    if(s<=0.005&&!has)o.sin.push(r);else if(s>0.005&&has)o.saldo.push(r)});
+  const srt=(a,b)=>cmpTxt(a.cod,b.cod)||cmpTxt(a.lote,b.lote);o.sin.sort(srt);o.saldo.sort(srt);return o;
+}
+/* datos para abrir una escritura ya llenada desde el lote */
+function escPre(lid){
+  const l=V.lot.find(x=>x.id===lid);if(!l)return null;const c=cliBy(l.cliente_id)||{},k=kParse(l.lote_key);
+  return {proyectoId:l.proyecto_id,mzTipo:k.z?k.t:'',mz:k.z,lotes:k.l,importe:Number(l.precio)||'',obs:c.nombres?'Cliente: '+c.nombres+(c.num_doc?' ('+c.tipo_doc+' '+c.num_doc+')':''):''};
+}
+/* precio y cliente de un lote (clave t|z|l), para la escritura */
+function loteInfo(pid,key){
+  const l=V.lot.find(x=>x.proyecto_id===pid&&x.lote_key===key);if(!l)return null;const c=cliBy(l.cliente_id)||{};
+  return {precio:Number(l.precio)||0,saldo:saldoLote(l),cli:c.nombres||'',doc:c.num_doc||''};
+}
+/* avance de cobro por proyecto (sin proyectos de prueba) */
+function cobroProy(){
+  if(!V.ready)return [];const m=new Map();
+  V.lot.forEach(l=>{if(!l.cliente_id||esPrueba(l.proyecto_id)||!(Number(l.precio)>0))return;
+    const pr=Number(l.precio),pg=Math.min(pr,abonado(l.id));
+    if(!m.has(l.proyecto_id))m.set(l.proyecto_id,{pid:l.proyecto_id,nombre:projName(l.proyecto_id),n:0,precio:0,cobrado:0,venc:0});
+    const o=m.get(l.proyecto_id);o.n++;o.precio+=pr;o.cobrado+=pg;
+    if(V.cuo.some(q=>q.lote_id===l.id&&cuotaEst(q)==='Vencida'))o.venc++});
+  return [...m.values()].map(o=>({...o,saldo:Math.max(0,o.precio-o.cobrado)})).sort((a,b)=>cmpTxt(a.nombre,b.nombre));
+}
+/* abonos de boletas contra ingresos del Banco, por número de operación */
+const nOp=v=>String(v||'').toUpperCase().replace(/[^0-9A-Z]/g,'').replace(/^0+/,'');
+function conciliar(movs){
+  if(!V.ready)return null;
+  const ing=(movs||[]).filter(m=>m.dir==='I'),bank=new Map();
+  ing.forEach(m=>{const k=nOp(m.nroOp);if(k){if(!bank.has(k))bank.set(k,[]);bank.get(k).push(m)}});
+  const f0=ing.reduce((a,m)=>m.fecha&&(!a||m.fecha<a)?m.fecha:a,'');
+  const ab=new Map();
+  V.abo.forEach(a=>{const k=nOp(a.nro_operacion);if(!k)return;const l=V.lot.find(x=>x.id===a.lote_id);if(l&&esPrueba(l.proyecto_id))return;
+    if(!ab.has(k)){const c=cliBy(a.cliente_id)||{};ab.set(k,{op:a.nro_operacion,fecha:a.fecha_abono,monto:0,cli:c.nombres||'',lote:l?projCod(l.proyecto_id)+' · '+loteTxt(l):''})}
+    ab.get(k).monto+=Number(a.monto)||0});
+  const ok=[],dif=[],sinDep=[],used=new Set();
+  ab.forEach((o,k)=>{const ms=bank.get(k);
+    if(ms){used.add(k);o.banco=ms.reduce((s,m)=>s+(num(m.monto)||0),0);o.fb=ms[0].fecha;(Math.abs(o.banco-o.monto)>0.005?dif:ok).push(o)}
+    else if(o.monto>0&&(!f0||!o.fecha||o.fecha>=f0))sinDep.push(o)});
+  const docs=new Set(V.cli.map(c=>c.num_doc)),pids=new Set(V.lot.filter(l=>l.cliente_id&&!esPrueba(l.proyecto_id)).map(l=>l.proyecto_id));
+  const sinBol=ing.filter(m=>{const k=nOp(m.nroOp);return !(k&&used.has(k))&&(docs.has(String(m.tercDoc||'').trim())||pids.has(m.proyectoId))})
+    .map(m=>({op:m.nroOp||'',fecha:m.fecha,monto:num(m.monto)||0,cli:m.tercNombre||'',proy:m.proyectoId?projName(m.proyectoId):''}));
+  const byF=(a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||''));
+  return {ok:ok.sort(byF),dif:dif.sort(byF),sinDep:sinDep.sort(byF),sinBol:sinBol.sort(byF)};
+}
+/* lotes de un cliente (por DNI o RUC) con el formato del Kardex, p. ej. B-4 */
+const kdxLote=l=>(l.manzana?String(l.zona_tipo&&l.zona_tipo!=='Manzana'?l.zona_tipo+' '+l.manzana:l.manzana).toUpperCase()+'-':'')+l.numero;
+function cliLotes(doc){
+  const c=cliDoc(doc);if(!c)return [];
+  return V.lot.filter(l=>l.cliente_id===c.id&&!esPrueba(l.proyecto_id)).map(l=>({pid:l.proyecto_id,lote:kdxLote(l),nombre:c.nombres}));
+}
+/* dueño de un lote escrito como en el Kardex (B-4) */
+function loteDueno(pid,txt){
+  const t=String(txt||'').trim().toUpperCase();if(!pid||!t)return null;
+  const l=V.lot.find(x=>x.proyecto_id===pid&&x.cliente_id&&kdxLote(x).toUpperCase()===t);if(!l)return null;
+  const c=cliBy(l.cliente_id);return c?{doc:c.num_doc,nombre:c.nombres}:null;
+}
+/* regalos del Kardex entregados al cliente */
+function regalosDe(c){
+  const K=S.k;if(!K||!Array.isArray(K.mov))return [];
+  return K.mov.filter(m=>m.tipo==='SALIDA'&&String(m.docCliente||'').trim()===c.num_doc).sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||'')))
+    .map(m=>{const p=(K.cat||[]).find(x=>String(x.codigo).toUpperCase()===String(m.codigo).toUpperCase());return {fecha:m.fecha,prod:p?p.descripcion:m.codigo,q:num(m.cantidad)||0,lote:m.lote||'',proy:m.proyectoId?projCod(m.proyectoId):(m.proyecto||'')}});
+}
 if(window.EMP)window.EMP.onChange=empSync;
-window.VB={view,tab,count,start,clientes,clientesView,cliCount};
+window.VB={view,tab,count,start,clientes,clientesView,cliCount,escPend,escPre,loteInfo,cobroProy,conciliar,cliLotes,loteDueno};
 render();
 })();
