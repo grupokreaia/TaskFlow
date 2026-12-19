@@ -17,11 +17,28 @@ st.textContent=`
 #mf[data-kind^="v"] .req{color:var(--bad);margin-left:2px}
 .vb-imp td.wrap{white-space:normal}
 .vb-pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.vc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;margin-top:12px}
+.vc-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.vc-card.venc{border-color:var(--bad)}
+.vc-top{display:flex;gap:10px;align-items:flex-start}
+.vc-av{flex:none;width:40px;height:40px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:14px}
+.vc-who{min-width:0;flex:1}.vc-who b{display:block;overflow-wrap:anywhere}.vc-who span{display:block;color:var(--muted);font-size:12.5px}
+.vc-lots{display:flex;flex-wrap:wrap;gap:6px}
+.vc-chip{border:1px solid var(--line);background:var(--surface2);border-radius:999px;padding:3px 10px;font-size:12px;color:var(--ink2);max-width:100%;overflow-wrap:anywhere}
+.vc-foot{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px}
+.vc-foot .act{display:flex;gap:6px;flex-wrap:wrap}
+.vc-tabs{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px}
+.vc-tabs .btn[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.vc-pane{grid-column:1/-1;min-width:0}
+.vc-lot{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px}
+.vc-lot .row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.vc-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.vc-nums div{background:var(--surface2);border-radius:10px;padding:8px}.vc-nums span{display:block;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+@media (max-width:560px){.vc-grid{grid-template-columns:minmax(0,1fr)}.vc-nums{grid-template-columns:minmax(0,1fr)}}
 `;
 document.head.appendChild(st);
 
 /* ---------- estado ---------- */
-const V=S.v={tab:'boletas',cli:[],proy:[],lot:[],emp:null,bol:[],abo:[],draft:null,bf:{},bpage:1,cuo:[],cv:'lote',cq:'',cpid:'',rd:'',rh:'',rpid:'',ready:false,err:'',fq:'',fact:'activos',page:1,pend:lsGet('vb_imp_pend',[]),pid:'',fest:''};
+const V=S.v={tab:'boletas',cli:[],proy:[],lot:[],emp:null,bol:[],abo:[],draft:null,bf:{},bpage:1,cuo:[],cv:'lote',cq:'',cpro:'',csit:'',cpid:'',rd:'',rh:'',rpid:'',ready:false,err:'',fq:'',fact:'activos',page:1,pend:lsGet('vb_imp_pend',[]),pid:'',fest:''};
 const VTABS=[['boletas','Boletas'],['cobranza','Cobranza'],['resumen','Resumen']];
 /* Clientes y el vínculo cliente–lote viven en Control › Proyectos y lotes (pestañas «Clientes» y «Lotes y clientes»). */
 const LOCALES=['HUARAL','SEDE PRINCIPAL','TARAPOTO','YUNGAY'];
@@ -45,7 +62,7 @@ async function loadAll(){
   V.cli=a.data||[];V.proy=b.data||[];V.lot=c.data||[];V.emp=d.data||null;V.bol=f.data||[];V.abo=g.data||[];V.cuo=h.data||[];V.env=k.error?[]:(k.data||[]);V.err='';V.ready=true;render();
 }
 const loadCli=loadAll;
-function start(){loadAll();sb.rpc('vb_avisar_cuotas').then(()=>{},()=>{});window.addEventListener('focus',()=>{if(S.mod==='ventas'||(S.mod==='proyectos'&&(S.tab==='clientes'||S.tab==='venta')))loadCli()})}
+function start(){loadAll();sb.rpc('vb_avisar_cuotas').then(()=>{},()=>{});window.addEventListener('focus',()=>{if(S.mod==='ventas'||S.mod==='clientes'||(S.mod==='proyectos'&&S.tab==='venta'))loadCli()})}
 const cliBy=id=>V.cli.find(c=>c.id===id);
 const cliDoc=d=>V.cli.find(c=>c.num_doc===String(d||'').trim());
 /* nombre sugerido desde el Kardex (clientes que ya recibieron regalos) */
@@ -77,6 +94,51 @@ function cliFilter(){
   return V.cli.filter(c=>(V.fact==='todos'||(V.fact==='activos'?c.activo:!c.activo))&&(!q||c.num_doc.includes(q)||String(c.nombres).toLowerCase().includes(q)))
    .sort((a,b)=>cmpTxt(a.nombres,b.nombres));
 }
+/* ---------- Apartado Clientes (panel izquierdo) ----------
+   Única puerta para registrar a una persona y lo que compró (sus lotes y la modalidad de cada uno).
+   Proyectos y lotes guarda solo lo del proyecto y del lote; Ventas y boletas solo lee de aquí. */
+function cliRes(c){
+  const L=V.lot.filter(l=>l.cliente_id===c.id),pr=L.reduce((a,l)=>a+Number(l.precio||0),0),pg=L.reduce((a,l)=>a+abonado(l.id),0);
+  const venc=L.reduce((a,l)=>a+V.cuo.filter(q=>q.lote_id===l.id).filter(q=>cuotaEst(q)==='Vencida').length,0);
+  return {L,pr,pg,saldo:Math.max(0,pr-pg),venc,nb:V.bol.filter(b=>b.cliente_id===c.id&&!b.anulada).length};
+}
+const ini2=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+function clientesView(){
+  const acts=`<button class="btn" data-act="v-imp">Importar desde Defontana</button><button class="btn" data-act="v-exp-cli">Exportar a Excel</button><button class="btn primary" data-act="v-new-cli">Nuevo cliente</button>`;
+  const head=`<div class="head"><div><h1>Clientes</h1><p>Datos de cada cliente, los lotes que compró y su modalidad de compra. De aquí leen Proyectos y lotes, Ventas y boletas, Kardex y Banco.</p></div><div class="actions">${acts}</div></div>`;
+  if(!V.ready)return head+'<div class="empty"><b>Cargando datos…</b></div>';
+  if(V.err)return head+`<div class="note warn">${esc(V.err)}</div>`;
+  const pend=V.pend.length?`<div class="card"><h2>Clientes del Excel por completar (${V.pend.length})</h2><p class="hint" style="margin:0 0 8px">Les faltan datos obligatorios. Ábrelos, complétalos y guárdalos.</p>
+   <div class="scroll"><table><thead><tr><th>Documento</th><th>Cliente</th><th>Falta</th><th></th></tr></thead><tbody>${V.pend.map((p,i)=>`<tr><td class="mono">${esc(p.num_doc||'')}</td><td class="wrap">${esc(p.nombres||'')}</td><td class="wrap small">${esc(missing(p).join(', '))}</td><td class="act"><button class="btn sm" data-act="v-pend" data-id="${i}">Completar</button><button class="btn sm ghost" data-act="v-pend-del" data-id="${i}">Descartar</button></td></tr>`).join('')}</tbody></table></div></div>`:'';
+  if(!V.cli.length)return head+pend+`<div class="empty"><b>Aún no hay clientes</b><span>Registra el primero o importa el Excel de clientes de Defontana (Ventas › Clientes y Productos › Listado de clientes › Exportar a excel).</span><div class="actions" style="justify-content:center">${acts}</div></div>`;
+  const all=V.cli.map(c=>({c,r:cliRes(c)})),act=all.filter(x=>x.c.activo&&!x.r.L.every(l=>esPrueba(l.proyecto_id))||x.c.activo&&!x.r.L.length);
+  const k={n:all.filter(x=>x.c.activo).length,cl:all.filter(x=>x.c.activo&&x.r.L.length).length,s:act.reduce((a,x)=>a+x.r.L.filter(l=>!esPrueba(l.proyecto_id)).reduce((b,l)=>b+Math.max(0,Number(l.precio)-abonado(l.id)),0),0),v:all.filter(x=>x.r.venc).length};
+  const kpis=`<div class="kpis"><div class="kpi"><span class="l">Clientes activos</span><span class="v">${k.n}</span><span class="s">${V.cli.length-k.n} inactivo${V.cli.length-k.n===1?'':'s'}</span></div>
+   <div class="kpi"><span class="l">Con lotes</span><span class="v">${k.cl}</span><span class="s">${V.lot.filter(l=>l.cliente_id).length} lotes vinculados</span></div>
+   <div class="kpi"><span class="l">Saldo por cobrar</span><span class="v" style="font-size:1.2rem">${money2(k.s)}</span><span class="s">sin proyectos de prueba</span></div>
+   <div class="kpi"><span class="l">Con cuotas vencidas</span><span class="v" style="${k.v?'color:var(--bad)':''}">${k.v}</span><span class="s">${k.v?'revisa las tarjetas en rojo':'todos al día'}</span></div></div>`;
+  const q=V.fq.trim().toLowerCase();
+  const list=all.filter(({c,r})=>(V.fact==='todos'||(V.fact==='activos'?c.activo:!c.activo))&&(!q||c.num_doc.includes(q)||String(c.nombres).toLowerCase().includes(q))
+    &&(!V.cpro||r.L.some(l=>l.proyecto_id===V.cpro))&&(!V.csit||(V.csit==='deuda'?r.saldo>0.005:V.csit==='venc'?r.venc>0:V.csit==='sin'?!r.L.length:V.csit==='pagado'?r.L.length&&r.saldo<=0.005:true)))
+    .sort((a,b)=>(b.r.venc>0)-(a.r.venc>0)||cmpTxt(a.c.nombres,b.c.nombres));
+  const pages=Math.max(1,Math.ceil(list.length/PAGE));if(V.page>pages)V.page=pages;
+  const prs=[...new Set(V.lot.filter(l=>l.cliente_id).map(l=>l.proyecto_id))].map(id=>[id,projName(id)]).sort((a,b)=>cmpTxt(a[1],b[1]));
+  const sel=(k_,opts,lab)=>`<select class="cell-in" style="width:auto;text-align:left" data-act-in="${k_}" aria-label="${lab}">${opts}</select>`;
+  const bar=`<div class="toolbar"><div class="grp">
+   <input class="cell-in" style="width:240px;text-align:left" data-act-in="vfq" data-fk="vfq" placeholder="Buscar por DNI/RUC o nombre" value="${esc(V.fq)}" aria-label="Buscar cliente">
+   ${sel('vfact',[['activos','Activos'],['inactivos','Inactivos'],['todos','Todos']].map(([v,n])=>`<option value="${v}" ${V.fact===v?'selected':''}>${n}</option>`).join(''),'Estado')}
+   ${sel('vcpro','<option value="">Todos los proyectos</option>'+prs.map(([id,n])=>`<option value="${id}" ${V.cpro===id?'selected':''}>${esc(n)}</option>`).join(''),'Proyecto')}
+   ${sel('vcsit',[['','Cualquier situación'],['deuda','Con saldo por cobrar'],['venc','Con cuotas vencidas'],['pagado','Lotes pagados'],['sin','Sin lote']].map(([v,n])=>`<option value="${v}" ${V.csit===v?'selected':''}>${n}</option>`).join(''),'Situación')}
+   ${V.fq||V.cpro||V.csit?'<button class="btn sm" data-act="v-cf-clear">Limpiar filtros</button>':''}</div><span class="hint">${list.length} cliente${list.length===1?'':'s'}</span></div>`;
+  const cards=list.slice((V.page-1)*PAGE,V.page*PAGE).map(({c,r})=>`<article class="vc-card${r.venc?' venc':''}">
+    <div class="vc-top"><div class="vc-av" aria-hidden="true">${esc(ini2(c.nombres))}</div><div class="vc-who"><b>${esc(c.nombres)}</b><span class="mono">${esc(c.tipo_doc)} ${esc(c.num_doc)} · ${esc(c.telefono||'')}</span></div>${c.activo?'':'<span class="pill b">Inactivo</span>'}</div>
+    <div class="vc-lots">${r.L.length?r.L.map(l=>`<span class="vc-chip">${esc(projName(l.proyecto_id))} · ${esc(loteTxt(l))} · ${esc(modTxt(l))}</span>`).join(''):'<span class="small">Sin lote vinculado</span>'}</div>
+    <div class="vc-foot"><div>${r.L.length?`<span class="small">Saldo</span> <b class="mono">${money2(r.saldo)}</b>`:''} ${r.venc?`<span class="pill c">${r.venc} vencida${r.venc>1?'s':''}</span>`:r.L.length&&r.saldo<=0.005?'<span class="pill ok">Pagado</span>':''}</div>
+     <div class="act"><button class="btn sm" data-act="v-ver-cli" data-id="${c.id}">Ver ficha</button><button class="btn sm" data-act="v-edit-cli" data-id="${c.id}">Editar</button></div></div></article>`).join('');
+  const pager=pages>1?`<div class="vb-pager" style="margin-top:12px"><button class="btn sm" data-act="v-page" data-id="${V.page-1}" ${V.page<=1?'disabled':''}>Anterior</button><span class="hint">Página ${V.page} de ${pages}</span><button class="btn sm" data-act="v-page" data-id="${V.page+1}" ${V.page>=pages?'disabled':''}>Siguiente</button></div>`:'';
+  return head+kpis+pend+`<div class="card" style="padding:12px">${bar}</div>`+(cards?`<div class="vc-grid">${cards}</div>`:'<div class="empty"><b>Sin resultados</b><span>Cambia la búsqueda o los filtros.</span></div>')+pager;
+}
+const cliCount=()=>V.pend.length;
 function vClientes(){
   const pend=V.pend.length?`<div class="card"><h2>Clientes del Excel por completar (${V.pend.length})</h2><p class="hint" style="margin:0 0 8px">Les faltan datos obligatorios. Ábrelos, complétalos y guárdalos.</p>
    <div class="scroll"><table><thead><tr><th>Documento</th><th>Cliente</th><th>Falta</th><th></th></tr></thead><tbody>${V.pend.map((p,i)=>`<tr><td class="mono">${esc(p.num_doc||'')}</td><td class="wrap">${esc(p.nombres||'')}</td><td class="wrap small">${esc(missing(p).join(', '))}</td><td class="act"><button class="btn sm" data-act="v-pend" data-id="${i}">Completar</button><button class="btn sm ghost" data-act="v-pend-del" data-id="${i}">Descartar</button></td></tr>`).join('')}</tbody></table></div></div>`:'';
@@ -174,6 +236,7 @@ async function saveModLot(){
   const row=document.querySelector(`#mf [data-act="v-modlot"][data-id="${lid}"]`),sp=row&&row.previousElementSibling;if(sp)sp.textContent=modTxt(r.data);
   const hayCron=V.cuo.some(q=>q.lote_id===lid),mf=$('#mf');
   if(mf&&mf.dataset.kind==='vq'&&mf.dataset.id===lid)openCron(lid);
+  else if(mf&&mf.dataset.ficha)verCli(mf.dataset.ficha,'lotes');
   toast('Modalidad guardada'+(hayCron?'. Si cambió el número de cuotas, rehaz el cronograma en Cobranza.':''));
 }
 function cliLotOpts(pid){
@@ -252,15 +315,37 @@ async function delCli(id){
   if(r.error){toast(r.error.code==='23503'?'No se puede eliminar: el cliente ya tiene boletas o lotes. Márcalo como Inactivo.':dbErr(r.error));return}
   V.cli=V.cli.filter(x=>x.id!==id);closeModal();toast('Cliente eliminado');render();
 }
-function verCli(id){
-  const c=cliBy(id);if(!c)return;
-  const r=[['Documento',esc(c.tipo_doc+' '+c.num_doc)],[c.tipo_doc==='RUC'?'Razón social':'Apellidos y nombres','<b>'+esc(c.nombres)+'</b>'],['Dirección',esc(c.direccion)],
+function verCli(id,pane){
+  const c=cliBy(id);if(!c)return;const r=cliRes(c);pane=pane||'datos';
+  const dat=[['Documento',esc(c.tipo_doc+' '+c.num_doc)],[c.tipo_doc==='RUC'?'Razón social':'Apellidos y nombres','<b>'+esc(c.nombres)+'</b>'],['Dirección',esc(c.direccion)],
    ['Distrito, provincia y departamento',esc([c.distrito,c.provincia,c.departamento].join(', '))],['Teléfono',esc(c.telefono)],['Email',esc(c.email)]];
-  if(c.tipo_doc==='DNI')r.push(['Cónyuge',c.tiene_conyuge?esc(c.conyuge_nombre+' · DNI '+c.conyuge_dni):'No tiene']);
-  r.push(['Estado',c.activo?'<span class="pill ok">Activo</span>':'<span class="pill b">Inactivo</span>'],
-   ['Lotes',(()=>{const l=V.lot.filter(x=>x.cliente_id===id);return l.length?l.map(x=>`<div class="small">${esc(projName(x.proyecto_id))} · ${esc(loteTxt(x))} · ${estPill(x.estado)} · ${money2(x.precio)} · ${esc(modTxt(x))}</div>`).join(''):'<span class="small">Sin lotes asignados.</span>'})()],['Boletas',(()=>{const l=V.bol.filter(x=>x.cliente_id===id);return l.length?l.map(x=>`<div class="small">${esc(bolNum(x))} · ${fdate(x.fecha_emision)} · ${money2(x.total)} · ${solPill(x)}</div>`).join(''):'<span class="small">Sin boletas.</span>'})()]);
-  const conCron=V.lot.some(l=>l.cliente_id===id&&V.cuo.some(q=>q.lote_id===l.id));
-  openModal('Ficha del cliente',`<dl class="dl">${r.map(([l,v])=>`<dt>${l}</dt><dd>${dv(v)}</dd>`).join('')}</dl>`,`<button type="button" class="btn" data-act="close">Cerrar</button>${conCron?`<button type="button" class="btn" data-act="v-go-cob" data-id="${id}">Ver cronograma en Cobranza</button>`:''}<button type="button" class="btn primary" data-act="v-edit-cli" data-id="${id}">Editar</button>`);
+  if(c.tipo_doc==='DNI')dat.push(['Cónyuge',c.tiene_conyuge?esc(c.conyuge_nombre+' · DNI '+c.conyuge_dni):'No tiene']);
+  dat.push(['Estado',c.activo?'<span class="pill ok">Activo</span>':'<span class="pill b">Inactivo</span>']);
+  const lots=r.L.length?r.L.map(l=>{const pg=abonado(l.id),cu=V.cuo.filter(q=>q.lote_id===l.id),venc=cu.filter(q=>cuotaEst(q)==='Vencida').length,np=cu.filter(q=>cuotaEst(q)==='Pagada').length;
+    return `<div class="vc-lot"><div class="row"><b>${esc(projName(l.proyecto_id))} · ${esc(loteTxt(l))}</b>${estPill(l.estado)}</div>
+     <div class="vc-nums"><div><span>Precio</span><b class="mono">${money2(l.precio)}</b></div><div><span>Pagado</span><b class="mono">${money2(pg)}</b></div><div><span>Saldo</span><b class="mono">${money2(Math.max(0,Number(l.precio)-pg))}</b></div></div>
+     <div class="row"><span>Modalidad: <b>${esc(modTxt(l))}</b></span><button type="button" class="btn sm" data-act="v-modlot" data-id="${l.id}">📝 ${l.modalidad?'Cambiar modalidad':'Definir modalidad'}</button></div>
+     <div class="row"><span>${cu.length?`Cronograma: ${np}/${cu.length} cuotas pagadas${venc?` · <span style="color:var(--bad)">${venc} vencida${venc>1?'s':''}</span>`:''}`:'Sin cronograma'}</span><button type="button" class="btn sm" data-act="v-cron" data-id="${l.id}">${cu.length?'Ver cronograma':'Generar cronograma'}</button></div></div>`}).join('')
+    :'<div class="empty"><b>Sin lote vinculado</b><span>Agrégale un lote con «Editar».</span></div>';
+  const B=V.bol.filter(b=>b.cliente_id===id);
+  const bols=B.length?`<div class="scroll"><table data-nofit="1"><thead><tr><th>Boleta</th><th>Tipo</th><th class="n">Fecha</th><th class="n">Total</th><th>Estado</th><th></th></tr></thead><tbody>${B.map(b=>`<tr><td class="mono">${esc(bolNum(b))}</td><td>${esc(tipoLbl(b.tipo))}</td><td class="n">${fdate(b.fecha_emision)}</td><td class="n">${money2(b.total)}</td><td>${solPill(b)}</td><td class="act"><button type="button" class="btn sm" data-act="v-ver-bol" data-id="${b.id}">Ver</button></td></tr>`).join('')}</tbody></table></div>`
+    :'<div class="empty"><b>Sin boletas</b></div>';
+  const cob=`<div class="vc-nums" style="margin-bottom:10px"><div><span>Precio de sus lotes</span><b class="mono">${money2(r.pr)}</b></div><div><span>Pagado</span><b class="mono" style="color:var(--ok)">${money2(r.pg)}</b></div><div><span>Saldo</span><b class="mono">${money2(r.saldo)}</b></div></div>
+    <p class="hint" style="margin:0 0 10px">${r.venc?`<span style="color:var(--bad)">Tiene ${r.venc} cuota${r.venc>1?'s':''} vencida${r.venc>1?'s':''}.</span>`:'Sin cuotas vencidas.'} ${r.nb} boleta${r.nb===1?'':'s'} vigente${r.nb===1?'':'s'}.</p>
+    ${r.L.length?`<button type="button" class="btn primary" data-act="v-go-cob" data-id="${id}">Ver su cobranza en Ventas y boletas</button>`:''}`;
+  const T=[['datos','Datos'],['lotes','Lotes y modalidad ('+r.L.length+')'],['boletas','Boletas ('+B.length+')'],['cobranza','Cobranza']];
+  const body=`<div class="vc-top full" style="grid-column:1/-1"><div class="vc-av" aria-hidden="true">${esc(ini2(c.nombres))}</div><div class="vc-who"><b>${esc(c.nombres)}</b><span class="mono">${esc(c.tipo_doc)} ${esc(c.num_doc)}</span></div>${r.venc?`<span class="pill c">${r.venc} vencida${r.venc>1?'s':''}</span>`:''}</div>
+   <div class="vc-tabs" role="tablist">${T.map(([k,n])=>`<button type="button" class="btn sm" role="tab" aria-selected="${pane===k}" data-act="v-ftab" data-id="${k}">${esc(n)}</button>`).join('')}</div>
+   <div class="vc-pane" data-pane="datos" ${pane==='datos'?'':'hidden'}><dl class="dl">${dat.map(([l,v])=>`<dt>${l}</dt><dd>${v}</dd>`).join('')}</dl></div>
+   <div class="vc-pane" data-pane="lotes" ${pane==='lotes'?'':'hidden'}>${lots}</div>
+   <div class="vc-pane" data-pane="boletas" ${pane==='boletas'?'':'hidden'}>${bols}</div>
+   <div class="vc-pane" data-pane="cobranza" ${pane==='cobranza'?'':'hidden'}>${cob}</div>`;
+  openModal('Ficha del cliente',body,`<button type="button" class="btn" data-act="close">Cerrar</button><button type="button" class="btn primary" data-act="v-edit-cli" data-id="${id}">Editar</button>`);
+  $('#mf').dataset.ficha=id;
+}
+function fichaTab(k){
+  document.querySelectorAll('#mf .vc-pane').forEach(p_=>p_.hidden=p_.dataset.pane!==k);
+  document.querySelectorAll('#mf .vc-tabs [data-act="v-ftab"]').forEach(b_=>b_.setAttribute('aria-selected',String(b_.dataset.id===k)));
 }
 
 /* ---------- Pieza 2: proyectos y lotes (datos de venta) ----------
@@ -306,7 +391,7 @@ function vLotes(pid){
   const rows=list.map(x=>{const v=x.v,cl=v&&v.cliente_id&&cliBy(v.cliente_id);
     const warn=x.escritura&&(!v||v.estado!=='Vendido')?' <span class="pill a" title="Este lote tiene escritura registrada en Control">Con escritura</span>':x.escritura?' <span class="pill b">Con escritura</span>':'';
     return `<tr><td class="wrap"><b>${esc(zLbl(x.t,x.z)==='Sin manzana ni etapa'?'':zLbl(x.t,x.z)+' · ')}Lote ${esc(x.l)}</b>${warn}</td><td class="n">${v?esc(Number(v.area).toLocaleString('en-US',{maximumFractionDigits:2}))+' m²':''}</td><td class="n">${v?money2(v.precio):''}</td>
-     <td>${v?estPill(v.estado):'<span class="pill m">Sin datos</span>'}</td><td class="wrap">${cl?esc(cl.nombres)+'<span class="small mono">'+esc(cl.num_doc)+'</span>':''}</td>
+     <td>${v?estPill(v.estado):'<span class="pill m">Sin datos</span>'}</td><td class="wrap">${cl?`<button type="button" class="btn sm ghost" style="text-align:left;padding:2px 6px" data-act="v-ver-cli" data-id="${cl.id}" title="Ver ficha en Clientes">${esc(cl.nombres)}</button><span class="small mono">${esc(cl.num_doc)}</span>`:'<span class="small">Sin cliente</span>'}</td>
      <td class="act"><button class="btn sm" data-act="v-edit-lot" data-id="${esc(x.k)}">${v?'Editar':'Completar'}</button></td></tr>`}).join('');
   return `<div class="card"><h2>Lotes · ${esc(p.nombre)}</h2>${head}${rows?`<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Lote</th><th class="n">Área</th><th class="n">Precio total</th><th>Estado</th><th>Cliente</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="hint">No hay lotes con ese estado.</p>'}</div>`;
 }
@@ -1204,6 +1289,8 @@ document.addEventListener('click',ev=>{
   else if(a==='v-edit-cli')openCli(id);
   else if(a==='v-ver-cli')verCli(id);
   else if(a==='v-cq-clear'){V.cq='';render()}
+  else if(a==='v-ftab')fichaTab(id);
+  else if(a==='v-cf-clear'){V.fq='';V.cpro='';V.csit='';V.page=1;render()}
   else if(a==='v-go-cob'){const c_=cliBy(id);V.cq=c_?c_.num_doc:'';V.cpid='';V.tab='cobranza';C.closeModal();C.setRoute('ventas')}
   else if(a==='v-cron-form'){const f_=$('#vq-form');if(f_)f_.style.display=f_.style.display==='none'?'contents':'none'}
   else if(a==='v-page'){V.page=Number(id)||1;render()}
@@ -1216,7 +1303,7 @@ document.addEventListener('click',ev=>{
   else if(a==='v-del-yes')delCli(id);
   else if(a==='v-unlink')unlinkLot(id,b);
   else if(a==='v-go-proy')C.setRoute('proyectos','proyectos');
-  else if(a==='v-go-lyc'){C.closeModal();C.setRoute('proyectos','venta')}
+  else if(a==='v-go-lyc'){C.closeModal();C.setRoute('clientes')}
   else if(a==='v-cfg-proy')openProy(id);
   else if(a==='v-sel-proy'){V.pid=id;V.fest='';render();setTimeout(()=>{const h=[...document.querySelectorAll('#main .card h2')].pop();if(h)h.scrollIntoView({behavior:'smooth',block:'start'})},0)}
   else if(a==='v-edit-lot')openLot(id);
@@ -1268,6 +1355,8 @@ document.addEventListener('input',ev=>{
 document.addEventListener('change',ev=>{
   const t=ev.target,k=t.dataset&&t.dataset.actIn;
   if(k==='vfact'){V.fact=t.value;V.page=1;render();return}
+  if(k==='vcpro'){V.cpro=t.value;V.page=1;render();return}
+  if(k==='vcsit'){V.csit=t.value;V.page=1;render();return}
   if(t.id==='vm-mod'){modLotSync();const e=$('#e-vm-mod');if(e)e.textContent='';return}
   if(k==='vbf'){V.bf[t.dataset.k]=t.value.trim();V.bpage=1;render();return}
   if(k==='vrd'||k==='vrh'){const v=t.value;if(v&&v<=hoy()){if(k==='vrd')V.rd=v;else V.rh=v}render();return}
@@ -1291,6 +1380,6 @@ document.addEventListener('change',ev=>{
 /* {documento: nombre} de los clientes activos, para que otros apartados (Kardex, Banco) completen el nombre */
 function clientes(){const o={};V.cli.forEach(c=>{if(c.activo)o[c.num_doc]=c.nombres});return o}
 if(window.EMP)window.EMP.onChange=empSync;
-window.VB={view,tab,count,start,clientes};
+window.VB={view,tab,count,start,clientes,clientesView,cliCount};
 render();
 })();
