@@ -1042,7 +1042,10 @@ function vCobranza(){
 function cronFull(lid){
   const E=cuotasEstado(lid);if(!E.length)return '<p class="hint" style="margin:0">Sin cronograma.</p>';
   const m2=v=>Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const rest=E.map((e,i)=>E.slice(i+1).reduce((a,x)=>a+x.aj,0));
+  /* restante: lo que falta del monto financiado después de cada cuota. Resta lo realmente pagado en esa cuota
+     (con su adicional) y, en las que faltan, lo que queda por pagar; así se actualiza con cada pago */
+  const ded=E.map(e=>e.pag+(e.pagada?0:e.aj)),tot=E.reduce((a,e)=>a+Number(e.q.monto),0);let acu=0;
+  const rest=ded.map(d=>{acu+=d;return Math.max(0,Math.round((tot-acu)*100)/100)});
   const rows=E.map((e,i)=>{const q=e.q,st=cuotaEst(q),ad=e.pag-Number(q.monto),B=e.refs.map(id=>V.bol.find(b=>b.id===id)).filter(Boolean);
     let nl=0;const lk=B.flatMap(b=>enlDe(b.id)).map(x=>`<a class="lk" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="Abrir comprobante">${++nl}</a>`).join(' · ');
     const bl=B.map((b,k)=>`<button type="button" class="lk" data-act="v-ver-bol" data-id="${b.id}" title="${esc(bolNum(b))}">${k+1}</button>`).join(' · ');
