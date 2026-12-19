@@ -36,7 +36,7 @@ st.textContent=`
 .vc-lot{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px}
 .vc-lot .row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .vc-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.vc-nums div{background:var(--surface2);border-radius:10px;padding:8px}.vc-nums span{display:block;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
-@media (max-width:560px){.vc-grid{grid-template-columns:minmax(0,1fr)}.vc-nums{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){.vc-grid{grid-template-columns:minmax(0,1fr)}.vc-nums{grid-template-columns:minmax(0,1fr)}.vb-cron table{font-size:11.5px}.vb-cron :is(th,td){padding:6px 3px;white-space:normal}.vb-cron td.n,.vb-cron th:first-child{white-space:nowrap}.vb-cron th{letter-spacing:0}.vb-cron .small{white-space:normal;font-size:10.5px}.vb-cron .pill{padding:2px 6px;font-size:10.5px}}
 `;
 document.head.appendChild(st);
 
@@ -688,13 +688,15 @@ function tipoSync(l,changed){
 /* cada pago va a lo suyo: separación e inicial (y lo pagado antes) cubren primero la parte inicial;
    cuota y los demás tipos cubren primero las cuotas y lo que sobre pasa a la parte inicial */
 function repartir(precio,cuotas,pagos){
-  const adj=cuotas.map(q=>Number(q.monto)),n=adj.length;let ini=Math.max(0,Number(precio)-adj.reduce((a,v)=>a+v,0)),fr=0;
-  pagos.forEach(pg=>{const pre=typeof pg==='object'?pg.pre:true;let x=Number(typeof pg==='object'?pg.m:pg);
+  const adj=cuotas.map(q=>Number(q.monto)),n=adj.length,pag=adj.map(()=>0);let ini=Math.max(0,Number(precio)-adj.reduce((a,v)=>a+v,0)),fr=0;
+  pagos.forEach(pg=>{const pre=typeof pg==='object'?pg.pre:true;let x=Number(typeof pg==='object'?pg.m:pg),last=-1;
     if(pre){const t=Math.min(ini,x);ini-=t;x-=t}
-    for(;;){while(fr<n&&adj[fr]<=0.001)fr++;if(fr>=n||x+0.001<adj[fr])break;x-=adj[fr];fr++}
-    let k=n-1;while(x>0.001&&k>=fr){const t2=Math.min(adj[k],x);adj[k]-=t2;x-=t2;if(adj[k]<=0.001)k--}
+    for(;;){while(fr<n&&adj[fr]<=0.001)fr++;if(fr>=n||x+0.001<adj[fr])break;x-=adj[fr];pag[fr]+=adj[fr];last=fr;fr++}
+    /* lo que sobra se suma como pagado a la última cuota cubierta (p. ej. cuota 5 = 1500) y baja las ÚLTIMAS cuotas pendientes */
+    const x0=x;let k=n-1;while(x>0.001&&k>=fr){const t2=Math.min(adj[k],x);adj[k]-=t2;x-=t2;if(adj[k]<=0.001)k--}
+    if(x0-x>0.001){const tgt=last>=0?last:fr<n?fr:-1;if(tgt>=0)pag[tgt]+=x0-x}
     if(!pre&&x>0.001){const t=Math.min(ini,x);ini-=t;x-=t}});
-  return cuotas.map((q,i)=>({q,aj:Math.round(Math.max(0,adj[i])*100)/100,pagada:i<fr||adj[i]<=0.001}));
+  return cuotas.map((q,i)=>({q,aj:Math.round(Math.max(0,adj[i])*100)/100,pagada:i<fr||adj[i]<=0.001,pag:Math.round(pag[i]*100)/100}));
 }
 const pagosDe=(l,extra)=>[...(Number(l.pagado_previo)>0?[Number(l.pagado_previo)]:[]),...V.bol.filter(b=>b.lote_id===l.id&&!b.anulada).sort((a,b)=>String(a.fecha_emision).localeCompare(String(b.fecha_emision))||String(a.created_at).localeCompare(String(b.created_at))).map(b=>({m:aporte(b),pre:b.tipo==='Separacion'||b.tipo==='Inicial'})),...(extra!=null?[{m:extra,pre:false}]:[])];
 function cuotasEstado(lid,extra){
@@ -953,6 +955,7 @@ function cuotaEst(q){
   const e=cuotasEstado(q.lote_id).find(x=>x.q.id===q.id);if(!e)return 'Por vencer';
   return e.pagada?'Pagada':q.fecha_venc<hoy()?'Vencida':'Por vencer';
 }
+const cuotaPag=q=>{const e=cuotasEstado(q.lote_id).find(x=>x.q.id===q.id);return e?e.pag:0};
 const cuotaAj=q=>{const e=cuotasEstado(q.lote_id).find(x=>x.q.id===q.id);return e?e.aj:Number(q.monto)};
 const CEST={Pagada:'ok','Por vencer':'i',Vencida:'c'};
 function cobLotes(){
@@ -993,9 +996,10 @@ function vCobranza(){
 function cronTabla(lid,abierto){
   const cu=V.cuo.filter(q=>q.lote_id===lid).sort((a,b)=>a.nro-b.nro);if(!cu.length)return '<p class="hint" style="margin:0">Sin cronograma.</p>';
   const E=cu.map(cuotaEst),np=E.filter(e=>e==='Pagada').length,nv=E.filter(e=>e==='Vencida').length;
-  const rows=cu.map((q,i)=>{const e=E[i];return `<tr><td class="n">${q.nro}</td><td class="n">${fdate(q.fecha_venc)}</td><td class="n">${money2(q.monto)}${e!=='Pagada'&&Math.abs(cuotaAj(q)-Number(q.monto))>0.005?`<span class="small">queda ${money2(cuotaAj(q))} (adelanto)</span>`:''}</td><td><span class="pill ${CEST[e]}">${e}</span></td></tr>`}).join('');
+  const m2=v=>Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const rows=cu.map((q,i)=>{const e=E[i],pg=cuotaPag(q),ad=pg-Number(q.monto);return `<tr><td class="n">${q.nro}</td><td class="n">${fdate(q.fecha_venc)}</td><td class="n">${m2(q.monto)}${e!=='Pagada'&&Math.abs(cuotaAj(q)-Number(q.monto))>0.005?`<span class="small">queda ${money2(cuotaAj(q))} (por adelantos)</span>`:''}</td><td class="n">${pg>0.005?m2(pg)+(ad>0.005?`<span class="small">incluye ${money2(ad)} adicional</span>`:''):'<span class="small">–</span>'}</td><td><span class="pill ${CEST[e]}">${e}</span></td></tr>`}).join('');
   return `<details class="vb-cron" ${abierto?'open':''}><summary style="cursor:pointer;padding:6px 0"><b>Cronograma de cuotas</b> <span class="small">· ${cu.length} cuotas · ${np} pagada${np===1?'':'s'}${nv?` · <span style="color:var(--bad)">${nv} vencida${nv>1?'s':''}</span>`:''} · clic para ${abierto?'ocultar o ':''}ver</span></summary>
-   <div class="scroll" style="margin-top:6px"><table data-nofit="1"><thead><tr><th class="n">Cuota</th><th class="n">Vence</th><th class="n">Monto</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+   <div class="scroll" style="margin-top:6px"><table data-nofit="1"><thead><tr><th class="n">N.°</th><th class="n">Vence</th><th class="n">Monto (S/)</th><th class="n">Pagado (S/)</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
 }
 function openCron(lid){
   const l=V.lot.find(x=>x.id===lid);if(!l)return;const c=cliBy(l.cliente_id)||{},cu=V.cuo.filter(q=>q.lote_id===lid).sort((a,b)=>a.nro-b.nro),pag=abonado(lid),saldo=Math.max(0,Number(l.precio)-pag);
