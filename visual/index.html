@@ -39,7 +39,7 @@ h1{margin:0;font-size:24px}.sub{color:var(--mut);margin:4px 0 16px}
 table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-size:12px;color:var(--mut);text-transform:uppercase}
 tr:last-child td{border-bottom:0}tr.hl td{background:var(--sel)}
 .st{border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
-.st.prog{background:#dde8fb;color:#1f4690}.st.pub{background:#dcefe0;color:#1d5c2c}.st.falta{background:#fdeec4;color:#6e4c00}
+.st.prog{background:#dde8fb;color:#1f4690}.st.pub{background:#dcefe0;color:#1d5c2c}.st.falta{background:#fdeec4;color:#6e4c00}.st.req{background:#fde2e2;color:#b42318}
 .empty{color:var(--mut);text-align:center;padding:28px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .sp{justify-content:space-between}
@@ -76,6 +76,9 @@ label.f input[readonly]{background:var(--bg);color:var(--mut)}
 .mej li{margin-bottom:6px}
 .delta{color:var(--mut);font-size:13px}
 .btn.s{min-height:32px;padding:4px 10px;font-size:13px}
+.heat th,.heat td{text-align:center;font-size:12px;padding:8px 6px}.heat td small{color:var(--mut)}.heat tbody th{text-align:left}
+.avbar{height:6px;background:var(--line);border-radius:4px;margin-top:4px;min-width:90px}.avbar span{display:block;height:100%;background:var(--acc);border-radius:4px}
+.filtros select.ext{min-height:40px}
 </style></head>
 <body>
 <div class="bar"></div>
@@ -88,8 +91,8 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const REDES=['Facebook','Instagram','TikTok','YouTube'];
 const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-let me=null,users=[],areas=[],cuentas=[],pubs=[],sols=[],metas=[],mets=[],rext=[],sync=null,metPub={};
-let sec='resumen',tabPub='todas',tabSol='pendientes',mes=null,focus=null;
+let me=null,users=[],areas=[],cuentas=[],pubs=[],sols=[],metas=[],mets=[],rext=[],sync=null,metPub={},autores=[],cdia=[];
+let sec='resumen',tabPub='todas',tabPost='todas',tabSol='pendientes',mes=null,focus=null;
 
 const TIPOS=['Reel / video corto','Imagen','Carrusel','Historia','Video largo','En vivo'];
 const OBJETIVOS=['Captar contactos','Dar a conocer','Informar avance de obra','Testimonio'];
@@ -113,8 +116,8 @@ async function load(){
  const [u,a,c,p,s,mt]=await Promise.all([all('profiles','name'),all('areas','name'),all('vis_cuentas','nombre'),all('vis_publicaciones','programado_at'),all('vis_solicitudes','created_at'),all('vis_metas','vigente_desde')]);
  users=u;areas=a;cuentas=c;pubs=p;sols=s;metas=mt;
  // Fase 2: métricas de Facebook e Instagram (si aún no se aplicó vis_002_meta.sql, queda vacío)
- const [m,x,y]=await Promise.all([all('vis_metricas','publicado_at').catch(()=>[]),all('vis_redes_ext','red').catch(()=>[]),sb.from('vis_sync_log').select('*').order('at',{ascending:false}).limit(1)]);
- mets=m;rext=x;sync=y.data&&y.data[0]||null;metPub={};m.forEach(r=>{if(r.publicacion_id)metPub[r.publicacion_id]=r});
+ const [m,x,y,au,cd]=await Promise.all([all('vis_metricas','publicado_at').catch(()=>[]),all('vis_redes_ext','red').catch(()=>[]),sb.from('vis_sync_log').select('*').order('at',{ascending:false}).limit(1),all('vis_autores','nombre').catch(()=>[]),all('vis_cuentas_dia','dia').catch(()=>[])]);
+ mets=m.slice().reverse();rext=x;autores=au;cdia=cd;sync=y.data&&y.data[0]||null;metPub={};m.forEach(r=>{if(r.publicacion_id)metPub[r.publicacion_id]=r});
 }
 const cifra=n=>n==null?'—':Number(n).toLocaleString('es-PE');
 const suma=(l,k)=>l.reduce((t,p)=>t+(Number((metPub[p.id]||{})[k])||0),0);
@@ -165,8 +168,6 @@ function formPub(p){
 function ajustarEnlace(){const f=$('#frm'),box=f&&f.querySelector('[data-solo-pub]');if(!box)return;const pub=f.estado.value==='publicado';box.hidden=!pub;f.enlace_url.required=pub}
 function formEnlace(p){ventana('Falta el Enlace de Publicación',`«${esc(p.tema)}» · ${esc(cname(p.cuenta_id))} · ${esc(p.red)} · ${fdia(p.fecha)} ${fhora(p.hora)}`,campo('Enlace de Publicación','<input name="enlace_url" type="url" required placeholder="https://">',1),'Guardar enlace',{modo:'enlace',id:p.id,no:'Más tarde'})}
 function formPedir(p){ventana('Pedir permiso de corrección',`«${esc(p.tema)}» ya está publicada. El administrador debe aprobar el cambio.`,campo('¿Qué necesitas corregir y por qué?','<textarea name="motivo" rows="3" required></textarea>',1),'Enviar solicitud',{modo:'pedir',id:p.id})}
-// Al llegar la hora se pide el enlace (una vez por publicación en cada visita; el aviso fijo permanece)
-function exigirEnlace(){if(abierto())return;const p=sinEnlace().find(x=>!avisados.has(x.id));if(p){avisados.add(p.id);formEnlace(p)}}
 
 async function enviar(f){
  const modo=f.dataset.modo,id=f.dataset.id,err=f.querySelector('.err'),btn=f.querySelector('[type=submit]');
@@ -177,17 +178,18 @@ async function enviar(f){
  if(modo==='editar'&&est(pubs.find(p=>p.id===id))!=='prog'&&!confirm('Vas a cambiar una publicación que ya salió. ¿Confirmas la corrección?'))return;
  if(modo==='meta'&&!confirm('¿Guardar las funciones y metas de '+uname(id)+'?'))return;
  btn.disabled=true;err.textContent='';
- const r=await(modo==='meta'?guardarMeta(id,d):modo==='nueva'?sb.rpc('vis_registrar',{d}):modo==='editar'?sb.rpc('vis_editar',{p_id:id,d}):modo==='enlace'?sb.rpc('vis_poner_enlace',{p_id:id,p_url:d.enlace_url}):sb.rpc('vis_pedir_correccion',{p_id:id,p_motivo:d.motivo}));
+ const r=await(modo==='drive'?sb.rpc('vis_post_completar',{p_id:id,p_drive:d.drive_url,p_objetivo:d.objetivo}):modo==='editpost'?sb.rpc('vis_post_editar',{p_id:id,p_responsable:d.responsable||null,p_objetivo:d.objetivo||null}):modo==='meta'?guardarMeta(id,d):modo==='nueva'?sb.rpc('vis_registrar',{d}):modo==='editar'?sb.rpc('vis_editar',{p_id:id,d}):modo==='enlace'?sb.rpc('vis_poner_enlace',{p_id:id,p_url:d.enlace_url}):sb.rpc('vis_pedir_correccion',{p_id:id,p_motivo:d.motivo}));
  if(r.error){btn.disabled=false;err.textContent=r.error.message;return}
  cerrar();await refresh();
 }
 
 const abiertas=()=>isAdmin()?sols.filter(s=>s.estado==='pendiente').length:sols.filter(s=>s.user_id===me.id&&s.estado==='aprobada'&&!s.usada_at).length;
+const TABSP=[['todas','Todas'],['mias','Mías'],['pend','Datos pendientes'],['sinresp','Sin responsable'],['plan','Planificadas']];
 const SECS={resumen:'Resumen',calendario:'Calendario',publicaciones:'Publicaciones',solicitudes:'Solicitudes',cuentas:'Cuentas',metas:'Metas por usuario',dashboard:'Dashboard',equipo:'Equipo'};
 const SOLO_ADMIN=['cuentas','dashboard','equipo'];
 
 function side(){
- const n=abiertas(),falta=pubs.filter(p=>est(p)==='falta'&&(isAdmin()||p.responsable===me.id)).length;
+ const n=abiertas(),falta=mets.filter(m=>pendiente(m)&&(isAdmin()||m.responsable===me.id)).length;
  const item=k=>`<button class="nav ${sec===k?'on':''}" data-sec="${k}" ${sec===k?'aria-current="page"':''}><i></i>${k==='metas'&&!isAdmin()?'Mis metas':SECS[k]}${k==='solicitudes'&&n?`<span class="badge">${n}</span>`:''}${k==='publicaciones'&&falta?`<span class="badge">${falta}</span>`:''}</button>`;
  return`<nav class="side" aria-label="Secciones">${['resumen','calendario','publicaciones','solicitudes',...(isAdmin()?[]:['metas'])].map(item).join('')}${isAdmin()?'<h4>Administración</h4>'+['cuentas','metas','dashboard','equipo'].map(item).join(''):''}</nav>`;
 }
@@ -200,19 +202,65 @@ function tabla(list){
  ${list.map(p=>`<tr class="${focus===p.id?'hl':''}" id="p-${p.id}"><td>${acciones(p)}</td><td>${fdia(p.fecha)}</td><td>${fhora(p.hora)}</td><td>${esc(cname(p.cuenta_id))}</td><td>${esc(p.red)}</td><td>${esc(p.tipo)}</td><td>${esc(p.objetivo)}</td><td>${esc(p.tema)}</td><td>${esc(uname(p.responsable))}</td><td>${chip(p)}</td><td>${link(p.drive_url,'Archivo')}</td><td>${link(p.enlace_url,'Ver')}</td><td>${metCelda(p)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
-// ---------- Dashboard (solo administrador) ----------
-let per='semana',dDesde='',dHasta='';
-const H=36e5;
-// Puntualidad: hasta 2 h a tiempo; de 2 a 24 h tarde; más de 24 h incumplido.
-// Si Meta trae la hora real de publicación, se mide con ella; si no, con el registro del enlace.
-function punt(p){
- if(est(p)==='prog')return null;
- const t0=Date.parse(p.programado_at),m=metPub[p.id];
- if(m&&m.publicado_at){const d=Date.parse(m.publicado_at)-t0;return d<=2*H?'atiempo':d<=24*H?'tarde':'incumplido'}
- if(p.enlace_url){const d=Date.parse(p.enlace_at||p.programado_at)-t0;return d<=2*H?'atiempo':d<=24*H?'tarde':'incumplido'}
- const d=Date.now()-t0;return d<=2*H?'pendiente':d<=24*H?'tarde':'incumplido';
+// ---------- Publicaciones automáticas (Facebook e Instagram) ----------
+const FMT=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const bog=t=>{const p=Object.fromEntries(FMT.formatToParts(new Date(t)).map(x=>[x.type,x.value]));return{dia:`${p.year}-${p.month}-${p.day}`,hora:`${p.hour}:${p.minute}`,h:Number(p.hour)}};
+const rxOf=m=>rext.find(x=>x.ext_id===m.ext_cuenta)||{};
+const ctaOf=m=>rxOf(m).cuenta_id;
+const diaP=m=>m._d||(m._d=bog(m.publicado_at).dia);
+const tasa=(i,a)=>a?Math.round(i*1000/a)/10:null;
+const pct=v=>v==null?'—':v.toLocaleString('es-PE',{maximumFractionDigits:1})+'%';
+const sumM=(l,k)=>l.reduce((t,m)=>t+(Number(m[k])||0),0);
+const quien=m=>m.autor_nombre||(m.app?'App: '+m.app:(m.red==='Instagram'?'—':'Sin dato'));
+// Campos que cada publicación debe tener. Si se agrega uno nuevo, los registros anteriores quedan en rojo hasta completarlo.
+const exigible=()=>true;
+const sinDrive=m=>!m.drive_url;
+const faltan=m=>[...(m.drive_url?[]:['Drive']),...(m.objetivo?[]:['Objetivo'])];
+const pendiente=m=>faltan(m).length>0;
+const req=t=>`<span class="st req">${t}</span>`;
+const misSinDrive=()=>mets.filter(m=>m.responsable===me.id&&pendiente(m));
+const corto=s=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.length>48?s.slice(0,47)+'…':s};
+const postDe=id=>mets.find(m=>m.external_id===id);
+const puedePost=m=>isAdmin()||m.responsable===me.id;
+function accPost(m){
+ const b=(a,t,c='')=>`<button class="btn s ${c}" data-${a}="${esc(m.external_id)}">${t}</button>`;
+ let h=b('det','Detalle');
+ if(puedePost(m))h+=pendiente(m)?b('drive','Completar','p'):b('drive','Cambiar Drive');
+ if(puedePost(m))h+=b('editpost','Editar');
+ return`<div class="row" style="flex-wrap:nowrap">${h}</div>`;
 }
-function puntaje(l){const c={atiempo:0,tarde:0,incumplido:0,pendiente:0};l.forEach(p=>{const k=punt(p);if(k)c[k]++});const m=c.atiempo+c.tarde+c.incumplido;c.medidas=m;c.pct=m?Math.round(c.atiempo*100/m):null;return c}
+function tablaPosts(list){
+ if(!list.length)return'<div class="card empty">No hay publicaciones para mostrar.</div>';
+ return`<div class="scroll"><table><thead><tr><th>Acciones</th><th>Día</th><th>Hora</th><th>Cuenta</th><th>Red</th><th>Formato</th><th>Publicación</th><th>Objetivo</th><th>Responsable</th><th>Publicado por (Meta)</th><th>Alcance</th><th>Vistas</th><th>Interacciones</th><th>Tasa</th><th>Drive</th></tr></thead><tbody>
+ ${list.map(m=>{const t=bog(m.publicado_at);return`<tr class="${focus===m.external_id?'hl':''}" id="m-${esc(m.external_id)}"><td>${accPost(m)}</td><td>${fdia(t.dia)}</td><td>${t.hora}</td><td>${esc(cname(ctaOf(m)))}</td><td>${esc(m.red)}</td><td>${esc(m.formato||'—')}</td><td title="${esc(m.texto||'')}">${link(m.permalink,esc(corto(m.texto)||'Ver'))}</td><td>${m.objetivo?esc(m.objetivo):req('Falta objetivo')}</td><td>${m.responsable?esc(uname(m.responsable)):req('Sin responsable')}</td><td>${esc(quien(m))}</td><td>${cifra(m.alcance)}</td><td>${cifra(m.vistas)}</td><td>${cifra(m.interacciones)}</td><td>${pct(tasa(m.interacciones,m.alcance))}</td><td>${m.drive_url?link(m.drive_url,'Archivo'):req('Falta Drive')}</td></tr>`}).join('')}</tbody></table></div>`;
+}
+const REAC={LIKE:'Me gusta',LOVE:'Me encanta',WOW:'Me asombra',HAHA:'Me divierte',SORRY:'Me entristece',ANGER:'Me enoja',CARE:'Me importa',like:'Me gusta',love:'Me encanta',wow:'Me asombra',haha:'Me divierte',sorry:'Me entristece',anger:'Me enoja'};
+async function detalle(id){
+ const m=postDe(id);if(!m)return;const t=bog(m.publicado_at),x=m.extra||{};
+ const r=await sb.from('vis_metricas_dia').select('*').eq('external_id',id).order('dia');const ev=r.data||[];
+ const k=(tt,v)=>v==null?'':`<div class="card"><div class="k">${tt}</div><div class="v" style="font-size:22px">${v}</div></div>`;
+ const seg=ms=>ms==null?null:(ms/1000).toLocaleString('es-PE',{maximumFractionDigits:1})+' s';
+ const reac=x.reacciones&&typeof x.reacciones==='object'?Object.entries(x.reacciones).filter(([,v])=>v).map(([a,v])=>`${esc(REAC[a]||a)}: ${cifra(v)}`).join(' · '):'';
+ $('#modal').innerHTML=`<div class="ov"><div class="dlg" role="dialog" aria-modal="true" aria-label="Detalle de la publicación"><h2>${esc(cname(ctaOf(m)))} · ${esc(m.red)} · ${esc(m.formato||'')}</h2><div class="sub">${fdia(t.dia)} ${t.hora} · Responsable: ${esc(m.responsable?uname(m.responsable):'sin asignar')} · Publicado por: ${esc(quien(m))}${m.app&&m.autor_nombre?' · App: '+esc(m.app):''}</div>
+ ${m.texto?`<p style="white-space:pre-line;max-height:160px;overflow:auto">${esc(m.texto)}</p>`:''}
+ <div class="row" style="margin-bottom:12px">${link(m.permalink,'Ver en '+esc(m.red))}${m.drive_url?' · '+link(m.drive_url,'Archivo en Drive'):' · '+req('Falta Drive')}${m.objetivo?' · Objetivo: '+esc(m.objetivo):' · '+req('Falta objetivo')}</div>
+ <div class="kpis">${k('Alcance',cifra(m.alcance))}${k('Vistas',cifra(m.vistas))}${k(m.red==='Facebook'?'Reacciones':'Me gusta',cifra(m.me_gusta))}${k('Comentarios',cifra(m.comentarios))}${k('Compartidos',cifra(m.compartidos))}${m.red==='Instagram'?k('Guardados',cifra(m.guardados)):''}${k('Interacciones',cifra(m.interacciones))}${k('Tasa de interacción',pct(tasa(m.interacciones,m.alcance)))}${k('Clics',x.clics!=null?cifra(x.clics):null)}${k('Respuestas',x.respuestas!=null?cifra(x.respuestas):null)}${k('Seguidores ganados',x.seguidores_ganados!=null?cifra(x.seguidores_ganados):null)}${k('Visitas al perfil',x.visitas_perfil!=null?cifra(x.visitas_perfil):null)}${k('Tiempo medio de reproducción',seg(x.tiempo_medio_ms))}${k('Tiempo total reproducido',x.tiempo_total_ms!=null?cifra(Math.round(x.tiempo_total_ms/60000))+' min':null)}</div>
+ ${reac?`<div class="delta" style="margin-bottom:12px">${reac}</div>`:''}
+ <h3>Evolución</h3>${ev.length?`<div class="scroll"><table><thead><tr><th>Día</th><th>Alcance</th><th>Vistas</th><th>Interacciones</th><th>Comentarios</th><th>Compartidos</th></tr></thead><tbody>${ev.map(e=>`<tr><td>${fdia(e.dia)}</td><td>${cifra(e.alcance)}</td><td>${cifra(e.vistas)}</td><td>${cifra(e.interacciones)}</td><td>${cifra(e.comentarios)}</td><td>${cifra(e.compartidos)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="sub">Se irá llenando cada día.</div>'}
+ <div class="delta">Actualizado: ${new Date(m.actualizado_at).toLocaleString('es-PE',{timeZone:'America/Bogota',dateStyle:'short',timeStyle:'short'})}</div>
+ <div class="row" style="justify-content:flex-end;margin-top:12px">${puedePost(m)?`<button class="btn" data-drive="${esc(m.external_id)}">${pendiente(m)?'Completar':'Cambiar Drive u objetivo'}</button>`:''}<button class="btn p" data-cerrar="1">Cerrar</button></div></div></div>`;
+}
+function formDrive(m){const f=faltan(m);ventana(f.length?'Completa la publicación':'Cambiar Drive u objetivo',`${esc(cname(ctaOf(m)))} · ${esc(m.red)} · ${esc(m.formato||'')} · ${fdia(diaP(m))} ${bog(m.publicado_at).hora}${m.texto?' · «'+esc(corto(m.texto))+'»':''}${f.length?'<br>'+f.map(x=>req('Falta '+x)).join(' '):''}`,`<div class="grid">${campo('Archivo en Drive (enlace)',`<input name="drive_url" type="url" required placeholder="https://" value="${esc(m.drive_url||'')}">`,1)}${campo('Objetivo',`<select name="objetivo" required>${opts(OBJETIVOS,m.objetivo||'')}</select>`,1)}</div>`,'Guardar',{modo:'drive',id:m.external_id,no:'Más tarde'})}
+function formPost(m){
+ const resp=users.filter(u=>u.active!==false&&(u.role==='admin'||equipoVisual().some(x=>x.id===u.id)||u.id===m.responsable));
+ ventana('Editar publicación',`${esc(cname(ctaOf(m)))} · ${esc(m.red)} · ${fdia(diaP(m))} ${bog(m.publicado_at).hora}`,`<div class="grid">${isAdmin()?campo('Responsable',`<select name="responsable">${opts(resp.map(u=>[u.id,u.name]),m.responsable||'','Sin responsable')}</select>`):''}${campo('Objetivo',`<select name="objetivo">${opts(OBJETIVOS,m.objetivo||'','Sin objetivo')}</select>`)}</div>${isAdmin()?'<div class="delta">Si cambias el responsable aquí, la asignación automática ya no lo modifica en esta publicación.</div>':''}`,'Guardar',{modo:'editpost',id:m.external_id});
+}
+// Al entrar se piden los datos pendientes de una publicación (una sola ventana por visita; el aviso fijo permanece)
+function exigirEnlace(){if(abierto()||avisados.size)return;const m=misSinDrive().find(x=>!avisados.has(x.external_id));if(m){avisados.add(m.external_id);formDrive(m)}}
+
+// ---------- Dashboard (solo administrador) ----------
+let per='semana',dDesde='',dHasta='',fCta='',fRed='';
+const H=36e5;
 const dia=(f,n)=>{const d=new Date(f+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return iso(d)};
 const dias=(a,b)=>Math.round((Date.parse(b+'T12:00:00Z')-Date.parse(a+'T12:00:00Z'))/864e5);
 function rango(){
@@ -222,63 +270,92 @@ function rango(){
  else{ini=dDesde||dia(t,-29);fin=dHasta||t;if(fin<ini)[ini,fin]=[fin,ini];const n=dias(ini,fin)+1;pIni=dia(ini,-n);pCorte=dia(pIni,Math.max(0,Math.min(n-1,dias(ini,t))))}
  return{ini,fin,pIni,pCorte};
 }
-const salidas=l=>l.filter(p=>est(p)!=='prog');
-const delta=(a,b)=>a===b?'igual que antes':(a>b?'▲ '+(a-b)+' más':'▼ '+(b-a)+' menos');
-function barras(titulo,items,cur,prev,campo){
- const f=items.map(([k,t])=>({t,n:salidas(cur).filter(p=>p[campo]===k).length,a:salidas(prev).filter(p=>p[campo]===k).length}));
- const max=Math.max(1,...f.map(x=>x.n));
- return`<div class="card"><h3>${titulo}</h3>${f.length?f.map(x=>`<div class="br" title="${esc(x.t)}: ${x.n} ahora, ${x.a} en el período anterior"><span>${esc(x.t)}</span><div class="tr">${x.n?`<span style="width:${x.n/max*100}%"></span>`:''}</div><span class="n">${x.n}<small>antes ${x.a}</small></span></div>`).join(''):'<div class="empty">Sin datos.</div>'}</div>`;
-}
 function equipoVisual(){
  const norm=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase();
  const va=areas.filter(a=>['visual','area visual'].includes(norm(a.name))).map(a=>a.id);
  return users.filter(u=>u.active!==false&&u.role!=='admin'&&va.includes(u.area_id));
 }
-// Puntos de mejora calculados con reglas fijas a partir de los registros
-function mejoras(cur,prev,r){
- const m=[],empezo=r.ini<=hoy(),visual=equipoVisual();
- users.forEach(u=>{const n=pubs.filter(p=>p.responsable===u.id&&est(p)==='falta').length;if(n)m.push(`${u.name}: ${n} publicación(es) sin Enlace de Publicación. Pedir que las registre.`)});
- users.forEach(u=>{const c=puntaje(cur.filter(p=>p.responsable===u.id));if(c.medidas>=3&&c.pct<80)m.push(`${u.name}: puntualidad de ${c.pct}% (por debajo de 80%). Registrar el enlace dentro de las 2 horas.`)});
- if(empezo){
-  visual.forEach(u=>{if(!cur.some(p=>p.responsable===u.id))m.push(`${u.name}: sin publicaciones registradas en este período.`)});
-  cuentas.filter(c=>c.activa).forEach(c=>{
-   const a=salidas(cur).filter(p=>p.cuenta_id===c.id).length,b=salidas(prev).filter(p=>p.cuenta_id===c.id).length;
-   if(!cur.some(p=>p.cuenta_id===c.id))m.push(`Cuenta «${c.nombre}»: sin publicaciones en este período.`);
-   else{if(b>=3&&a<=b*0.7)m.push(`Cuenta «${c.nombre}»: bajó de ${b} a ${a} publicaciones frente al período anterior.`);
-    const sin=c.redes.filter(x=>!cur.some(p=>p.cuenta_id===c.id&&p.red===x));if(sin.length)m.push(`Cuenta «${c.nombre}»: nada en ${sin.join(', ')} en este período.`)}
-  });
-  if(cur.length){const sin=OBJETIVOS.filter(o=>!cur.some(p=>p.objetivo===o));if(sin.length)m.push(`Sin contenido con objetivo: ${sin.join(', ')}.`)}
- }
- users.forEach(u=>{const n=sols.filter(s=>{const f=s.created_at.slice(0,10);return s.user_id===u.id&&f>=r.ini&&f<=r.fin}).length;if(n>=3)m.push(`${u.name}: ${n} pedidos de corrección en el período. Revisar los datos antes de registrar.`)});
+const DSEM=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+const dow=d=>(new Date(d+'T12:00:00Z').getUTCDay()+6)%7;
+const enRango=(l,a,b)=>l.filter(m=>{const d=diaP(m);return d>=a&&d<=b});
+function resumenM(l){const a=sumM(l,'alcance'),i=sumM(l,'interacciones'),ex=l;return{n:l.length,a,v:sumM(l,'vistas'),i,t:tasa(i,a),ex:ex.length,drive:ex.filter(m=>!pendiente(m)).length}}
+// Constancia: días con al menos una publicación ÷ días transcurridos del período
+function constancia(l,ini,fin){const f=fin<hoy()?fin:hoy();if(f<ini)return null;return Math.round(new Set(l.map(diaP)).size*100/(dias(ini,f)+1))}
+function seguidores(ini,fin){
+ const exts=rext.filter(x=>(!fCta||x.cuenta_id===fCta)&&(!fRed||x.red===fRed)).map(x=>x.ext_id);
+ let act=0,dif=0,hay=false;
+ exts.forEach(e=>{const l=cdia.filter(c=>c.ext_id===e&&c.seguidores!=null).sort((a,b)=>a.dia.localeCompare(b.dia));
+  const f=l.filter(c=>c.dia<=fin).pop(),i=l.filter(c=>c.dia<ini).pop()||l.find(c=>c.dia>=ini&&c.dia<=fin);
+  if(f){hay=true;act+=f.seguidores;if(i)dif+=f.seguidores-i.seguidores}});
+ return hay?{act,dif}:null;
+}
+const dlt=(a,b)=>a==null||b==null?'':a===b?'igual que antes':(a>b?'▲ ':'▼ ')+cifra(Math.abs(a-b))+' vs. antes';
+function evolucion(l,ini,fin){
+ const n=Math.max(1,Math.min(dias(ini,fin)+1,92)),ds=[...Array(n)].map((_,k)=>dia(ini,k));
+ const v=ds.map(d=>{const x=l.filter(m=>diaP(m)===d);return{d,n:x.length,a:sumM(x,'alcance'),i:sumM(x,'interacciones')}});
+ const max=Math.max(1,...v.map(x=>x.a)),bw=n<=14?44:24,W=n*bw,Hh=150;
+ return`<div class="card"><h3>Evolución diaria</h3><div class="sub" style="margin:0 0 8px">Alcance de lo publicado cada día. El número sobre la barra es la cantidad de publicaciones.</div><div style="overflow-x:auto"><svg viewBox="0 0 ${W} ${Hh+34}" width="${W}" height="${Hh+34}" role="img" aria-label="Alcance por día" style="color:var(--text)">${v.map((x,k)=>{const h=x.a/max*Hh;return`<g><title>${fdia(x.d)}: ${x.n} publicación(es), alcance ${cifra(x.a)}, interacciones ${cifra(x.i)}</title><rect x="${k*bw+3}" y="${Hh-h+14}" width="${bw-6}" height="${x.n?Math.max(h,2):0}" rx="3" style="fill:var(--acc)"/>${x.n?`<text x="${k*bw+bw/2}" y="${Hh-h+10}" font-size="10" text-anchor="middle" fill="currentColor">${x.n}</text>`:''}${n<=31||dow(x.d)===0?`<text x="${k*bw+bw/2}" y="${Hh+28}" font-size="10" text-anchor="middle" style="fill:var(--mut)">${x.d.slice(8)}/${x.d.slice(5,7)}</text>`:''}</g>`}).join('')}</svg></div></div>`;
+}
+function grupo(titulo,items,cur,prev,fn){
+ return`<div class="card"><h3>${titulo}</h3><div style="overflow-x:auto"><table><thead><tr><th></th><th>Publ.</th><th>Alcance</th><th>Interacc.</th><th>Tasa</th><th>Alcance prom.</th></tr></thead><tbody>${items.map(([k,t])=>{const a=resumenM(cur.filter(m=>fn(m)===k)),b=resumenM(prev.filter(m=>fn(m)===k));return`<tr title="Período anterior: ${b.n} publicación(es), alcance ${cifra(b.a)}"><td>${esc(t)}</td><td><b>${a.n}</b> <small class="delta">antes ${b.n}</small></td><td>${cifra(a.a)}</td><td>${cifra(a.i)}</td><td>${pct(a.t)}</td><td>${a.n?cifra(Math.round(a.a/a.n)):'—'}</td></tr>`}).join('')}</tbody></table></div></div>`;
+}
+const FRANJAS=[[0,6,'0–6 h'],[6,9,'6–9 h'],[9,12,'9–12 h'],[12,15,'12–15 h'],[15,18,'15–18 h'],[18,21,'18–21 h'],[21,24,'21–24 h']];
+function mejoresHoras(l){
+ const c={};l.forEach(m=>{const t=bog(m.publicado_at),f=FRANJAS.findIndex(x=>t.h>=x[0]&&t.h<x[1]),k=dow(t.dia)+'-'+f;(c[k]=c[k]||[]).push(m)});
+ const val=k=>{const x=c[k];return x?sumM(x,'interacciones')/x.length:null};
+ const max=Math.max(1,...Object.keys(c).map(val));
+ let mejor=null;Object.keys(c).forEach(k=>{if(c[k].length>=2&&(!mejor||val(k)>val(mejor)))mejor=k});
+ return`<div class="card"><h3>Mejores días y horas</h3><div class="sub" style="margin:0 0 8px">Interacciones promedio por publicación según cuándo salió (últimos 60 días). El número pequeño es la cantidad de publicaciones.</div><div style="overflow-x:auto"><table class="heat"><thead><tr><th></th>${FRANJAS.map(f=>`<th>${f[2]}</th>`).join('')}</tr></thead><tbody>${DSEM.map((d,i)=>`<tr><th>${d}</th>${FRANJAS.map((f,j)=>{const k=i+'-'+j,v=val(k);return`<td title="${v==null?'Sin publicaciones':cifra(Math.round(v))+' interacciones promedio en '+c[k].length+' publicación(es)'}" style="${v==null?'':`background:rgba(249,76,27,${(0.1+0.75*v/max).toFixed(2)})`}">${v==null?'':`<b>${cifra(Math.round(v))}</b><small> · ${c[k].length}</small>`}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>${mejor?`<p class="delta">Mejor momento hasta ahora: <b>${DSEM[mejor.split('-')[0]]}, ${FRANJAS[mejor.split('-')[1]][2]}</b>.</p>`:''}</div>`;
+}
+function autoresTabla(cur){
+ const g={};cur.forEach(m=>{const k=m.autor_nombre?'Persona: '+m.autor_nombre:m.app?'App: '+m.app:(m.red==='Instagram'?'Instagram (Meta no indica autor)':'Facebook sin dato');g[k]=(g[k]||0)+1});
+ const l=Object.entries(g).sort((a,b)=>b[1]-a[1]);
+ return`<div class="card"><h3>Quién publicó según Meta</h3>${l.map(([k,n])=>`<div class="row sp" style="padding:4px 0"><span>${esc(k)}</span><b>${n}</b></div>`).join('')||'<div class="empty">Sin datos.</div>'}<div class="delta" style="margin-top:8px">Asocia cada persona a un usuario en Cuentas.</div></div>`;
+}
+function porResp(cur,prev,r){
+ const ids=new Set(equipoVisual().map(u=>u.id));cur.forEach(m=>{if(m.responsable)ids.add(m.responsable)});
  const ref=r.fin<hoy()?r.fin:hoy();
- visual.forEach(u=>{const a=avance(u.id,ref);if(!a||a.estado==='cumplida')return;
+ const filas=users.filter(u=>ids.has(u.id)).map(u=>{const l=cur.filter(m=>m.responsable===u.id);return{u,a:resumenM(l),b:prev.filter(m=>m.responsable===u.id).length,c:constancia(l,r.ini,r.fin),av:avance(u.id,ref)}}).sort((x,y)=>y.a.n-x.a.n);
+ const sr=cur.filter(m=>!m.responsable).length;
+ return`<h3>Rendimiento por responsable</h3><div class="scroll"><table><thead><tr><th>Responsable</th><th>Publicaciones</th><th>Vs. anterior</th><th>Alcance</th><th>Interacciones</th><th>Tasa</th><th>Completas</th><th>Constancia</th><th>Meta vigente</th></tr></thead><tbody>${filas.map(f=>`<tr><td>${esc(f.u.name)}</td><td><b>${f.a.n}</b></td><td>${dlt(f.a.n,f.b)||'—'}</td><td>${cifra(f.a.a)}</td><td>${cifra(f.a.i)}</td><td>${pct(f.a.t)}</td><td>${f.a.ex?f.a.drive+' de '+f.a.ex:'—'}</td><td>${f.c==null?'—':f.c+'%'}</td><td>${f.av?`${f.av.hechas} de ${f.av.meta.cantidad} · ${f.av.pctMeta}%`:'Sin meta'}</td></tr>`).join('')||'<tr><td colspan="9" class="empty">Sin responsables en este período.</td></tr>'}${sr?`<tr><td><span class="st falta">Sin responsable</span></td><td><b>${sr}</b></td><td colspan="7" class="delta">Define el responsable por cuenta y red en Cuentas.</td></tr>`:''}</tbody></table></div>`;
+}
+function topPosts(l){const t=l.slice().sort((a,b)=>(b.interacciones||0)-(a.interacciones||0)).slice(0,10);return`<h3>Top 10 por interacciones</h3>${tablaPosts(t)}`}
+// Puntos de mejora calculados con reglas fijas a partir de los datos
+function mejoras(cur,prev,r){
+ const m=[],ref=r.fin<hoy()?r.fin:hoy();
+ users.forEach(u=>{const l=mets.filter(x=>x.responsable===u.id),d=l.filter(sinDrive).length,o=l.filter(x=>!x.objetivo).length;if(d||o)m.push(`${u.name}: ${[d?d+' sin Drive':'',o?o+' sin objetivo':''].filter(Boolean).join(' y ')}. Debe completarlas.`)});
+ const sr=mets.filter(x=>!x.responsable).length;if(sr)m.push(`${sr} publicación(es) sin responsable. Define el responsable por cuenta y red en Cuentas.`);
+ const na=autores.filter(a=>a.tipo==='persona'&&!a.user_id);if(na.length)m.push(`Personas que publican en tus páginas y no están asociadas a un usuario: ${na.map(a=>a.nombre||a.ext_id).join(', ')}.`);
+ const tt=resumenM(cur).t;
+ if(tt!=null)users.forEach(u=>{const a=resumenM(cur.filter(x=>x.responsable===u.id));if(a.n>=3&&a.t!=null&&a.t<tt*0.7)m.push(`${u.name}: tasa de interacción de ${pct(a.t)}, por debajo del promedio (${pct(tt)}).`)});
+ if(r.ini<=hoy()){
+  cuentas.filter(c=>c.activa&&(!fCta||c.id===fCta)).forEach(c=>{const a=cur.filter(x=>ctaOf(x)===c.id).length,b=prev.filter(x=>ctaOf(x)===c.id).length;
+   if(!a)m.push(`Cuenta «${c.nombre}»: sin publicaciones en este período.`);else if(b>=3&&a<=b*0.7)m.push(`Cuenta «${c.nombre}»: bajó de ${b} a ${a} publicaciones frente al período anterior.`)});
+  const ra=resumenM(cur),rb=resumenM(prev);if(rb.a>0&&ra.a<rb.a*0.7)m.push(`El alcance bajó de ${cifra(rb.a)} a ${cifra(ra.a)} frente al período anterior.`);
+  if(cur.length){const sin=OBJETIVOS.filter(o=>!cur.some(x=>x.objetivo===o));if(sin.length<OBJETIVOS.length&&sin.length)m.push(`Sin contenido con objetivo: ${sin.join(', ')}.`)}
+ }
+ equipoVisual().forEach(u=>{const a=avance(u.id,ref);if(!a||a.estado==='cumplida')return;
   if(a.estado==='nocumplida')m.push(`${u.name}: no cumplió su meta (${a.hechas} de ${a.meta.cantidad}) del ${fdia(a.ini)} al ${fdia(a.fin)}.`);
-  else if(a.hechas+a.prog<a.meta.cantidad)m.push(`${u.name}: le faltan ${a.meta.cantidad-a.hechas} para su meta y solo tiene ${a.prog} programada(s).`)});
+  else m.push(`${u.name}: lleva ${a.hechas} de ${a.meta.cantidad} (${a.pctMeta}%) de su meta, que cierra el ${fdia(a.fin)}.`)});
  const ps=sols.filter(s=>s.estado==='pendiente').length;if(ps)m.push(`Tienes ${ps} solicitud(es) de corrección por responder.`);
- const nr=mets.filter(x=>!x.publicacion_id&&x.formato!=='Historia'&&x.publicado_at&&x.publicado_at.slice(0,10)>=r.ini&&x.publicado_at.slice(0,10)<=r.fin).length;
- if(nr)m.push(`${nr} publicación(es) de Facebook o Instagram del período no están registradas en el Área Visual. Revisa Cuentas → Conexión con Facebook e Instagram.`);
  return m;
 }
 function dashboard(){
- const r=rango(),cur=pubs.filter(p=>p.fecha>=r.ini&&p.fecha<=r.fin),prev=pubs.filter(p=>p.fecha>=r.pIni&&p.fecha<=r.pCorte);
- const a=salidas(cur).length,b=salidas(prev).length,pc=puntaje(cur),pp=puntaje(prev),sinE=pubs.filter(p=>est(p)==='falta'),ps=sols.filter(s=>s.estado==='pendiente').length;
- const ids=new Set(equipoVisual().map(u=>u.id));cur.forEach(p=>{if(p.responsable)ids.add(p.responsable)});
- const filas=users.filter(u=>ids.has(u.id)).map(u=>{const l=cur.filter(p=>p.responsable===u.id),c=puntaje(l);return{u,l,c,sal:salidas(l).length,ant:salidas(prev).filter(p=>p.responsable===u.id).length,corr:sols.filter(s=>{const f=s.created_at.slice(0,10);return s.user_id===u.id&&f>=r.ini&&f<=r.fin}).length}}).sort((x,y)=>y.sal-x.sal);
+ const r=rango(),all=mets.filter(m=>(!fCta||ctaOf(m)===fCta)&&(!fRed||m.red===fRed)),cur=enRango(all,r.ini,r.fin),prev=enRango(all,r.pIni,r.pCorte),a=resumenM(cur),b=resumenM(prev);
+ const sg=seguidores(r.ini,r.fin),cA=constancia(cur,r.ini,r.fin);
  const kpi=(t,v,d)=>`<div class="card"><div class="k">${t}</div><div class="v">${v}</div><div class="delta">${d}</div></div>`;
+ const sel=(id,ph,list,v)=>`<select class="ext" data-filtro="${id}" aria-label="${ph}"><option value="">${ph}</option>${list.map(([k,t])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
  const m=mejoras(cur,prev,r);
  return head('Dashboard',`Del ${fdia(r.ini)} al ${fdia(r.fin)} · se compara con ${fdia(r.pIni)} – ${fdia(r.pCorte)}`)+
- `<div class="filtros">${[['semana','Esta semana'],['mes','Este mes'],['rango','Rango']].map(([k,t])=>`<button class="btn ${per===k?'on':''}" data-per="${k}" aria-pressed="${per===k}">${t}</button>`).join('')}${per==='rango'?`<label>Desde <input type="date" data-fecha="desde" value="${r.ini}"></label><label>Hasta <input type="date" data-fecha="hasta" value="${r.fin}"></label>`:''}</div>
- <div class="kpis">${kpi('Publicadas',a,delta(a,b))}${kpi('Programadas por salir',cur.length-a,'dentro del período')}${kpi('Puntualidad',pc.pct===null?'—':pc.pct+'%',pp.pct===null?'sin dato anterior':'antes '+pp.pct+'%')}${kpi('Alcance',cifra(suma(cur,'alcance')),'antes '+cifra(suma(prev,'alcance')))}${kpi('Interacciones',cifra(suma(cur,'interacciones')),'antes '+cifra(suma(prev,'interacciones')))}${kpi('Enlaces sin registrar',sinE.length,'hoy, de cualquier fecha')}${kpi('Solicitudes por responder',ps,ps?'<button class="btn s" data-sec="solicitudes">Ver</button>':'al día')}</div>
+ `<div class="filtros">${[['semana','Esta semana'],['mes','Este mes'],['rango','Rango']].map(([k,t])=>`<button class="btn ${per===k?'on':''}" data-per="${k}" aria-pressed="${per===k}">${t}</button>`).join('')}${per==='rango'?`<label>Desde <input type="date" data-fecha="desde" value="${r.ini}"></label><label>Hasta <input type="date" data-fecha="hasta" value="${r.fin}"></label>`:''}${sel('cta','Todas las cuentas',cuentas.map(c=>[c.id,c.nombre]),fCta)}${sel('red','Todas las redes',[['Facebook','Facebook'],['Instagram','Instagram']],fRed)}</div>
+ <div class="kpis">${kpi('Publicaciones',a.n,dlt(a.n,b.n))}${kpi('Alcance',cifra(a.a),dlt(a.a,b.a))}${kpi('Vistas',cifra(a.v),dlt(a.v,b.v))}${kpi('Interacciones',cifra(a.i),dlt(a.i,b.i))}${kpi('Tasa de interacción',pct(a.t),b.t==null?'sin dato anterior':'antes '+pct(b.t))}${kpi('Seguidores',sg?cifra(sg.act):'—',sg?(sg.dif>=0?'▲ ':'▼ ')+cifra(Math.abs(sg.dif))+' en el período':'se empieza a medir hoy')}${kpi('Datos completos',a.ex?Math.round(a.drive*100/a.ex)+'%':'—',a.ex?`${a.ex-a.drive} con Drive u objetivo pendiente`:'sin publicaciones')}${kpi('Constancia',cA==null?'—':cA+'%','días con al menos una publicación')}</div>
  <div class="card"><h3>Puntos de mejora</h3>${m.length?`<ul class="mej">${m.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<div class="sub" style="margin:0">Sin observaciones en este período.</div>'}</div>
- <h3>Rendimiento por usuario</h3><div class="scroll"><table id="rend"><thead><tr><th>Usuario</th><th>Registros</th><th>Publicadas</th><th>Vs. anterior</th><th>A tiempo</th><th>Tarde</th><th>Incumplido</th><th>Pendiente</th><th>Puntualidad</th><th>Correcciones</th><th>Alcance</th><th>Interacciones</th></tr></thead><tbody>
- ${filas.map(f=>`<tr><td>${esc(f.u.name)}</td><td>${f.l.length}</td><td>${f.sal}</td><td>${delta(f.sal,f.ant)}</td><td>${f.c.atiempo}</td><td>${f.c.tarde}</td><td>${f.c.incumplido}</td><td>${f.c.pendiente}</td><td><b>${f.c.pct===null?'—':f.c.pct+'%'}</b></td><td>${f.corr}</td><td>${cifra(suma(f.l,'alcance'))}</td><td>${cifra(suma(f.l,'interacciones'))}</td></tr>`).join('')||'<tr><td colspan="12" class="empty">Sin usuarios del Área Visual.</td></tr>'}
- <tr><td><b>Equipo</b></td><td><b>${cur.length}</b></td><td><b>${a}</b></td><td>${delta(a,b)}</td><td>${pc.atiempo}</td><td>${pc.tarde}</td><td>${pc.incumplido}</td><td>${pc.pendiente}</td><td><b>${pc.pct===null?'—':pc.pct+'%'}</b></td><td>${filas.reduce((n,f)=>n+f.corr,0)}</td><td><b>${cifra(suma(cur,'alcance'))}</b></td><td><b>${cifra(suma(cur,'interacciones'))}</b></td></tr></tbody></table></div>
- <p class="delta">Puntualidad: a tiempo, hasta 2 h; tarde, de 2 a 24 h; incumplido, más de 24 h. Se mide con la hora real de Facebook o Instagram cuando ya llegó; si no, con el registro del enlace. Alcance e interacciones se llenan solos cada 6 horas.</p>
- <h3>Publicadas en el período</h3><div class="cols">
- ${barras('Por cuenta',cuentas.filter(c=>c.activa||cur.some(p=>p.cuenta_id===c.id)).map(c=>[c.id,c.nombre]),cur,prev,'cuenta_id')}
- ${barras('Por red social',REDES.map(x=>[x,x]),cur,prev,'red')}
- ${barras('Por tipo de publicación',TIPOS.map(x=>[x,x]),cur,prev,'tipo')}
- ${barras('Por objetivo',OBJETIVOS.map(x=>[x,x]),cur,prev,'objetivo')}</div>
+ ${evolucion(cur,r.ini,r.fin)}
+ <div class="cols">${grupo('Por cuenta',cuentas.filter(c=>(!fCta||c.id===fCta)&&(c.activa||cur.some(m=>ctaOf(m)===c.id))).map(c=>[c.id,c.nombre]),cur,prev,ctaOf)}${grupo('Por red social',[['Facebook','Facebook'],['Instagram','Instagram']].filter(x=>!fRed||x[0]===fRed),cur,prev,m=>m.red)}${grupo('Por formato',TIPOS.map(x=>[x,x]),cur,prev,m=>m.formato)}${grupo('Por objetivo',[...OBJETIVOS.map(x=>[x,x]),['','Sin objetivo']],cur,prev,m=>m.objetivo||'')}</div>
+ <div class="cols">${mejoresHoras(all)}${autoresTabla(cur)}</div>
+ ${porResp(cur,prev,r)}
+ <p class="delta">Tasa de interacción = interacciones ÷ alcance. Constancia = días con al menos una publicación ÷ días transcurridos del período. Los datos de Meta se actualizan cada hora.</p>
+ ${topPosts(cur)}
  <h3>Cumplimiento de metas</h3>${tablaMetas(equipoVisual(),r.fin<hoy()?r.fin:hoy())}`;
 }
 
@@ -290,25 +367,25 @@ function tramo(periodo,ref){
  const [y,m]=ref.split('-').map(Number);return{ini:ref.slice(0,8)+'01',fin:iso(new Date(Date.UTC(y,m,0,12)))};
 }
 const versiones=uid=>metas.filter(x=>x.user_id===uid).sort((a,b)=>b.vigente_desde.localeCompare(a.vigente_desde));
-// Meta que rige en el tramo que contiene la fecha de referencia. "Falta enlace" no cuenta hasta registrarlo.
+// Meta que rige en el tramo que contiene la fecha de referencia. Cuentan las publicaciones automáticas del responsable.
 function avance(uid,ref){
  let meta,t;for(const v of versiones(uid)){const x=tramo(v.periodo,ref);if(v.vigente_desde<=x.fin){meta=v;t=x;break}}
  if(!meta)return null;
- const l=pubs.filter(p=>p.responsable===uid&&p.fecha>=t.ini&&p.fecha<=t.fin),ok=l.filter(p=>est(p)==='pub'),c=puntaje(l);
- const tipos=TIPOS.filter(k=>meta.por_tipo&&meta.por_tipo[k]>0).map(k=>({k,n:ok.filter(p=>p.tipo===k).length,m:meta.por_tipo[k]}));
- const punOk=meta.puntualidad==null||c.pct===null||c.pct>=meta.puntualidad;
- const cumple=ok.length>=meta.cantidad&&tipos.every(x=>x.n>=x.m)&&punOk;
- return{meta,...t,hechas:ok.length,prog:l.filter(p=>est(p)==='prog').length,falta:l.filter(p=>est(p)==='falta').length,tipos,pct:c.pct,estado:cumple?'cumplida':t.fin>=hoy()?'camino':'nocumplida'};
+ const l=mets.filter(m=>m.responsable===uid&&diaP(m)>=t.ini&&diaP(m)<=t.fin);
+ const tipos=TIPOS.filter(k=>meta.por_tipo&&meta.por_tipo[k]>0).map(k=>({k,n:l.filter(m=>m.formato===k).length,m:meta.por_tipo[k]}));
+ const c=constancia(l,t.ini,t.fin),cOk=meta.puntualidad==null||c===null||c>=meta.puntualidad;
+ const cumple=l.length>=meta.cantidad&&tipos.every(x=>x.n>=x.m)&&cOk;
+ return{meta,...t,hechas:l.length,pctMeta:meta.cantidad?Math.round(l.length*100/meta.cantidad):100,sinDrive:l.filter(pendiente).length,tipos,cons:c,estado:cumple?'cumplida':t.fin>=hoy()?'camino':'nocumplida'};
 }
 function tablaMetas(lista,ref){
  if(!lista.length)return'<div class="card empty">Sin usuarios del Área Visual.</div>';
- return`<div class="scroll"><table id="tmetas"><thead><tr><th>Usuario</th><th>Período</th><th>Publicaciones</th><th>Por tipo</th><th>Puntualidad</th><th>Programadas</th><th>Sin enlace</th><th>Resultado</th></tr></thead><tbody>${lista.map(u=>{const a=avance(u.id,ref);
-  if(!a)return`<tr><td>${esc(u.name)}</td><td colspan="7" class="delta">Sin meta definida</td></tr>`;
-  return`<tr><td>${esc(u.name)}</td><td>${fdia(a.ini).slice(0,5)} – ${fdia(a.fin).slice(0,5)}</td><td><b>${a.hechas} de ${a.meta.cantidad}</b></td><td>${a.tipos.map(x=>`${esc(x.k)}: ${x.n}/${x.m}`).join('<br>')||'—'}</td><td>${a.pct===null?'sin dato':a.pct+'%'}${a.meta.puntualidad!=null?' (mín. '+a.meta.puntualidad+'%)':''}</td><td>${a.prog}</td><td>${a.falta}</td><td><span class="st ${ESTM[a.estado][0]}">${ESTM[a.estado][1]}</span></td></tr>`}).join('')}</tbody></table></div>`;
+ return`<div class="scroll"><table id="tmetas"><thead><tr><th>Usuario</th><th>Período</th><th>Avance</th><th>Por tipo</th><th>Constancia</th><th>Pendientes</th><th>Resultado</th></tr></thead><tbody>${lista.map(u=>{const a=avance(u.id,ref);
+  if(!a)return`<tr><td>${esc(u.name)}</td><td colspan="6" class="delta">Sin meta definida</td></tr>`;
+  return`<tr><td>${esc(u.name)}</td><td>${fdia(a.ini).slice(0,5)} – ${fdia(a.fin).slice(0,5)}</td><td><b>${a.hechas} de ${a.meta.cantidad}</b> · ${a.pctMeta}%<div class="avbar"><span style="width:${Math.min(100,a.pctMeta)}%"></span></div></td><td>${a.tipos.map(x=>`${esc(x.k)}: ${x.n}/${x.m}`).join('<br>')||'—'}</td><td>${a.cons===null?'sin dato':a.cons+'%'}${a.meta.puntualidad!=null?' (mín. '+a.meta.puntualidad+'%)':''}</td><td>${a.sinDrive}</td><td><span class="st ${ESTM[a.estado][0]}">${ESTM[a.estado][1]}</span></td></tr>`}).join('')}</tbody></table></div>`;
 }
 function fichaMeta(u,editable){
  const v=versiones(u.id),vig=v.find(x=>x.vigente_desde<=hoy())||v[v.length-1];
- const resumen=x=>`${x.cantidad} publicaciones ${PER[x.periodo]}${TIPOS.filter(k=>x.por_tipo&&x.por_tipo[k]>0).map(k=>` · ${k}: ${x.por_tipo[k]}`).join('')}${x.puntualidad!=null?' · puntualidad mínima '+x.puntualidad+'%':''}`;
+ const resumen=x=>`${x.cantidad} publicaciones ${PER[x.periodo]}${TIPOS.filter(k=>x.por_tipo&&x.por_tipo[k]>0).map(k=>` · ${k}: ${x.por_tipo[k]}`).join('')}${x.puntualidad!=null?' · constancia mínima '+x.puntualidad+'%':''}`;
  return`<div class="card"><div class="row sp"><b>${esc(u.name)}</b>${editable?`<button class="btn p s" data-meta="${u.id}">${v.length?'Cambiar':'Definir'} funciones y metas</button>`:''}</div>
  ${vig?`<p style="white-space:pre-line"><b>Funciones:</b> ${esc(vig.funciones||'—')}</p><div><b>Meta:</b> ${esc(resumen(vig))}</div><div class="delta">Vigente desde ${fdia(vig.vigente_desde)}</div>`:'<div class="sub" style="margin:8px 0 0">Aún no tiene funciones ni metas definidas.</div>'}
  ${v.length>1?`<details style="margin-top:8px"><summary>Historial (${v.length})</summary>${v.map(x=>`<div class="delta">Desde ${fdia(x.vigente_desde)}: ${esc(resumen(x))}${x.funciones?' · '+esc(x.funciones):''}</div>`).join('')}</details>`:''}</div>`;
@@ -317,39 +394,40 @@ function vistaMetas(){
  const adm=isAdmin(),lista=adm?equipoVisual():[me];
  return head(adm?'Metas por usuario':'Mis metas',adm?'Funciones y metas de cada persona, con su historial':'Tus funciones, tu meta y tu avance')+
  (lista.map(u=>fichaMeta(u,adm)).join('')||'<div class="card empty">No hay usuarios en el área Visual. Asígnales el área en TaskFlow.</div>')+
- `<h3>Avance actual</h3>${tablaMetas(lista,hoy())}<p class="delta">Cuentan solo las publicaciones con Enlace de Publicación registrado.</p>`;
+ `<h3>Avance actual</h3>${tablaMetas(lista,hoy())}<p class="delta">Cuentan las publicaciones de Facebook e Instagram asignadas a cada persona. Constancia = días con al menos una publicación ÷ días transcurridos del período.</p>`;
 }
 function formMeta(u){
  const x=versiones(u.id)[0]||{},n=(name,val,extra='')=>`<input name="${name}" type="number" min="0" step="1" value="${val??''}" ${extra}>`;
  ventana('Funciones y metas',esc(u.name)+'. Con otra fecha "vigente desde" se conserva la anterior en el historial.',
  campo('Funciones',`<textarea name="funciones" rows="3">${esc(x.funciones||'')}</textarea>`)+
- `<div class="grid">${campo('Publicaciones (cantidad)',n('cantidad',x.cantidad,'required'),1)}${campo('Cada',`<select name="periodo" required><option value="semana" ${x.periodo!=='mes'?'selected':''}>Semana</option><option value="mes" ${x.periodo==='mes'?'selected':''}>Mes</option></select>`,1)}${campo('Puntualidad mínima (%)',n('puntualidad',x.puntualidad,'max="100"'))}${campo('Vigente desde',`<input name="vigente_desde" type="date" value="${hoy()}" required>`,1)}</div>
+ `<div class="grid">${campo('Publicaciones (cantidad)',n('cantidad',x.cantidad,'required'),1)}${campo('Cada',`<select name="periodo" required><option value="semana" ${x.periodo!=='mes'?'selected':''}>Semana</option><option value="mes" ${x.periodo==='mes'?'selected':''}>Mes</option></select>`,1)}${campo('Constancia mínima (%)',n('puntualidad',x.puntualidad,'max="100"'))}${campo('Vigente desde',`<input name="vigente_desde" type="date" value="${hoy()}" required>`,1)}</div>
  <b style="font-size:13px">Metas por tipo (opcional)</b><div class="grid">${TIPOS.map((t,i)=>campo(t,n('tipo_'+i,x.por_tipo&&x.por_tipo[t]))).join('')}</div>`,'Guardar',{modo:'meta',id:u.id});
 }
 async function guardarMeta(uid,d){
  const entero=v=>/^\d+$/.test(v)?Number(v):NaN,por_tipo={};
  for(let i=0;i<TIPOS.length;i++){const v=d['tipo_'+i];if(!v)continue;if(isNaN(entero(v)))return{error:{message:'Las metas por tipo deben ser números enteros'}};if(Number(v)>0)por_tipo[TIPOS[i]]=Number(v)}
  if(isNaN(entero(d.cantidad)))return{error:{message:'La cantidad debe ser un número entero'}};
- if(d.puntualidad&&!(entero(d.puntualidad)<=100))return{error:{message:'La puntualidad va de 0 a 100'}};
+ if(d.puntualidad&&!(entero(d.puntualidad)<=100))return{error:{message:'La constancia va de 0 a 100'}};
  return sb.from('vis_metas').upsert({user_id:uid,vigente_desde:d.vigente_desde,funciones:d.funciones||null,periodo:d.periodo,cantidad:Number(d.cantidad),por_tipo,puntualidad:d.puntualidad?Number(d.puntualidad):null,updated_by:me.id,updated_at:new Date().toISOString()},{onConflict:'user_id,vigente_desde'});
 }
 
 const VIEW={
  resumen(){
   const d=lunes(),ini=iso(d);d.setUTCDate(d.getUTCDate()+6);const fin=iso(d);
-  const w=pubs.filter(p=>p.fecha>=ini&&p.fecha<=fin),n=k=>w.filter(p=>est(p)===k).length,h=pubs.filter(p=>p.fecha===hoy());
-  return head('Resumen',`Semana del ${fdia(ini)} al ${fdia(fin)}`)+`<div class="kpis">${[['Publicadas',n('pub')],['Programadas',n('prog')],['Falta enlace',n('falta')],['Total de la semana',w.length]].map(x=>`<div class="card"><div class="k">${x[0]}</div><div class="v">${x[1]}</div></div>`).join('')}</div><h3>Publicaciones de hoy</h3>${tabla(h)}`;
+  const w=enRango(mets,ini,fin),a=resumenM(w),h=mets.filter(m=>diaP(m)===hoy()),sd=mets.filter(m=>pendiente(m)&&(isAdmin()||m.responsable===me.id)).length;
+  return head('Resumen',`Semana del ${fdia(ini)} al ${fdia(fin)}`)+`<div class="kpis">${[['Publicadas',a.n],['Alcance',cifra(a.a)],['Interacciones',cifra(a.i)],['Tasa de interacción',pct(a.t)],[isAdmin()?'Con datos pendientes':'Mis pendientes',sd]].map(x=>`<div class="card"><div class="k">${x[0]}</div><div class="v">${x[1]}</div></div>`).join('')}</div><h3>Publicado hoy</h3>${tablaPosts(h)}`;
  },
  calendario(){
   if(!mes)mes=hoy().slice(0,7);
   const [y,m]=mes.split('-').map(Number),d=new Date(Date.UTC(y,m-1,1,12));d.setUTCDate(1-((d.getUTCDay()+6)%7));
   let cells='';
-  for(let i=0;i<42;i++){const f=iso(d);cells+=`<div class="day ${f.slice(0,7)!==mes?'off':''} ${f===hoy()?'today':''}"><span>${d.getUTCDate()}</span>${pubs.filter(p=>p.fecha===f).map(p=>`<button class="st ${est(p)}" data-pub="${p.id}" title="${esc(cname(p.cuenta_id)+' · '+p.tema+' · '+EST[est(p)])}">${fhora(p.hora)} ${esc(p.tipo)} · ${esc(p.red)}</button>`).join('')}</div>`;d.setUTCDate(d.getUTCDate()+1)}
-  return head('Calendario',MESES[m-1][0].toUpperCase()+MESES[m-1].slice(1)+' '+y,`<div class="row"><button class="btn" data-mes="-1" aria-label="Mes anterior">‹</button><button class="btn" data-mes="0">Hoy</button><button class="btn" data-mes="1" aria-label="Mes siguiente">›</button></div>`)+`<div style="overflow-x:auto"><div class="cal">${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(x=>`<b>${x}</b>`).join('')}${cells}</div></div>`;
+  for(let i=0;i<42;i++){const f=iso(d);cells+=`<div class="day ${f.slice(0,7)!==mes?'off':''} ${f===hoy()?'today':''}"><span>${d.getUTCDate()}</span>${mets.filter(x=>diaP(x)===f).slice().reverse().map(x=>`<button class="st ${pendiente(x)?'req':'pub'}" data-det="${esc(x.external_id)}" title="${esc(cname(ctaOf(x))+' · '+x.red+' · '+(x.formato||'')+' · '+corto(x.texto))}">${bog(x.publicado_at).hora} ${esc(x.formato||'')} · ${esc(x.red)}</button>`).join('')}${pubs.filter(p=>p.fecha===f&&est(p)==='prog').map(p=>`<button class="st prog" data-pub="${p.id}" title="${esc('Planificada · '+cname(p.cuenta_id)+' · '+p.tema)}">${fhora(p.hora)} ${esc(p.tipo)} · ${esc(p.red)}</button>`).join('')}</div>`;d.setUTCDate(d.getUTCDate()+1)}
+  return head('Calendario',MESES[m-1][0].toUpperCase()+MESES[m-1].slice(1)+' '+y,`<div class="row"><button class="btn" data-mes="-1" aria-label="Mes anterior">‹</button><button class="btn" data-mes="0">Hoy</button><button class="btn" data-mes="1" aria-label="Mes siguiente">›</button></div>`)+`<div class="row" style="margin-bottom:10px"><span class="st pub">Publicada</span><span class="st req">Datos pendientes</span><span class="st prog">Planificada</span></div><div style="overflow-x:auto"><div class="cal">${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(x=>`<b>${x}</b>`).join('')}${cells}</div></div>`;
  },
  publicaciones(){
-  const l=pubs.filter(p=>tabPub==='todas'||(tabPub==='mias'?p.responsable===me.id:est(p)===tabPub)).slice().reverse();
-  return head('Publicaciones','Registro de todo el Área Visual')+tabs([['todas','Todas'],['mias','Mis registros'],['prog','Programadas'],['pub','Publicadas'],['falta','Falta enlace']],tabPub,'tabpub')+tabla(l);
+  if(tabPost==='plan'){const l=pubs.slice().reverse();return head('Publicaciones','Todo lo publicado en Facebook e Instagram se registra solo')+tabs(TABSP,tabPost,'tabpost')+'<p class="sub">Publicaciones planificadas a mano con «+ Planificar». Cuando salen, se vinculan solas con la publicación real.</p>'+tabla(l)}
+  const l=mets.filter(m=>tabPost==='todas'||(tabPost==='mias'?m.responsable===me.id:tabPost==='pend'?pendiente(m)&&(isAdmin()||m.responsable===me.id):!m.responsable));
+  return head('Publicaciones','Todo lo publicado en Facebook e Instagram se registra solo')+tabs(TABSP,tabPost,'tabpost')+tablaPosts(l);
  },
  solicitudes(){
   const l=sols.filter(s=>(isAdmin()||s.user_id===me.id)&&(tabSol==='pendientes'?s.estado==='pendiente'||(s.estado==='aprobada'&&!s.usada_at):s.estado==='rechazada'||!!s.usada_at)).slice().reverse();
@@ -377,21 +455,30 @@ const VIEW={
 
 // Fase 2: perfiles de Facebook e Instagram que trae Meta y a qué cuenta pertenecen
 function conexionMeta(){
- const s=sync?`Última actualización: ${new Date(sync.at).toLocaleString('es-PE',{timeZone:'America/Lima',dateStyle:'short',timeStyle:'short'})} · ${sync.ok?esc(sync.detalle||''):'<span class="st falta">Error</span> '+esc(sync.detalle||'')}`:'Aún no se ha actualizado.';
+ const s=sync?`Última actualización: ${new Date(sync.at).toLocaleString('es-PE',{timeZone:'America/Bogota',dateStyle:'short',timeStyle:'short'})} · ${sync.ok?esc(sync.detalle||''):'<span class="st falta">Error</span> '+esc(sync.detalle||'')}`:'Aún no se ha actualizado.';
  const opc=x=>`<option value="">Sin asignar</option>`+cuentas.map(c=>`<option value="${c.id}" ${x.cuenta_id===c.id?'selected':''}>${esc(c.nombre)}</option>`).join('');
- return`<div class="card"><div class="row sp"><b>Conexión con Facebook e Instagram</b><button class="btn s" data-sync="1">Actualizar ahora</button></div><div class="sub">${s}</div>${rext.length?rext.map(x=>`<div class="row sp" style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px"><div><b>${esc(x.red)}</b> · ${esc(x.usuario?'@'+x.usuario:x.nombre)}<div class="sub" style="margin:0">${mets.filter(m=>m.ext_cuenta===x.ext_id).length} publicaciones traídas</div></div><div class="row"><select class="ext" id="ext-${esc(x.ext_id)}" aria-label="Cuenta del Área Visual para ${esc(x.usuario||x.nombre)}">${opc(x)}</select><button class="btn s" data-ext="${esc(x.ext_id)}">Guardar</button></div></div>`).join(''):'<div class="sub" style="margin:0">Cuando se conecte Meta aparecerán aquí las páginas y cuentas de Instagram.</div>'}</div>`;
+ const resp=users.filter(u=>u.active!==false&&(u.role==='admin'||equipoVisual().some(e=>e.id===u.id)));
+ const opu=v=>`<option value="">Sin responsable</option>`+resp.map(u=>`<option value="${u.id}" ${v===u.id?'selected':''}>${esc(u.name)}</option>`).join('');
+ const n=x=>mets.filter(m=>m.ext_cuenta===x.ext_id).length;
+ return`<div class="card"><div class="row sp"><b>Conexión con Facebook e Instagram</b><button class="btn s" data-sync="1">Actualizar ahora</button></div><div class="sub">${s}</div>${rext.length?rext.map(x=>`<div class="row sp" style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px"><div><b>${esc(x.red)}</b> · ${esc(x.usuario?'@'+x.usuario:x.nombre)}<div class="sub" style="margin:0">${n(x)} publicaciones registradas</div></div><div class="row"><label class="row" style="gap:4px">Cuenta <select class="ext" id="ext-${esc(x.ext_id)}" aria-label="Cuenta del Área Visual para ${esc(x.usuario||x.nombre)}">${opc(x)}</select></label><label class="row" style="gap:4px">Responsable <select class="ext" id="resp-${esc(x.ext_id)}" aria-label="Responsable por defecto de ${esc(x.usuario||x.nombre)}">${opu(x.responsable)}</select></label><button class="btn s" data-ext="${esc(x.ext_id)}">Guardar</button></div></div>`).join(''):'<div class="sub" style="margin:0">Cuando se conecte Meta aparecerán aquí las páginas y cuentas de Instagram.</div>'}<div class="delta" style="margin-top:10px">El responsable se asigna solo: primero la persona asociada al autor que da Meta; si Meta no lo da (Instagram o algunas apps), el responsable de la cuenta y red.</div></div>`+autoresMeta();
+}
+// Quién publica en las páginas según Meta, y a qué usuario de Visual corresponde
+function autoresMeta(){
+ const resp=users.filter(u=>u.active!==false);
+ const n=a=>mets.filter(m=>a.tipo==='persona'?m.autor_id===a.ext_id:m.app===a.nombre).length;
+ return`<div class="card"><b>Quién publica en tus páginas (según Meta)</b><div class="sub">Facebook indica la persona o la app que publicó. Asocia cada persona a su usuario para que sus publicaciones se le asignen solas. Si aparece alguien que no esperabas, esa persona tiene acceso a la página.</div>${autores.length?autores.map(a=>`<div class="row sp" style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px"><div><b>${esc(a.nombre||a.ext_id)}</b> · ${a.tipo==='persona'?'Persona':'App'}<div class="sub" style="margin:0">${n(a)} publicación(es) · última vez ${new Date(a.ultima_vez).toLocaleString('es-PE',{timeZone:'America/Bogota',dateStyle:'short',timeStyle:'short'})}</div></div>${a.tipo==='persona'?`<div class="row"><select class="ext" id="aut-${esc(a.ext_id)}" aria-label="Usuario de ${esc(a.nombre||'')}"><option value="">Sin asociar</option>${resp.map(u=>`<option value="${u.id}" ${a.user_id===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}</select><button class="btn s" data-aut="${esc(a.ext_id)}">Guardar</button></div>`:''}</div>`).join(''):'<div class="sub" style="margin:0">Aparecerán después de la próxima actualización.</div>'}</div>`;
 }
 
 // Icono "volver": toma el color del texto, así se adapta al tema claro y oscuro
 const VOLVER=`<a class="back" href="../" aria-label="Volver a TaskFlow" title="Volver a TaskFlow"><svg viewBox="122 79 449 448" fill="none" stroke="currentColor" stroke-width="32" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="138" y="95" width="417" height="416" rx="64"/><path d="M322 175 186 303 322 427V342C405 334 448 363 499 441V375C499 309 446 256 380 256L322 255Z"/></svg></a>`;
-function aviso(){const l=sinEnlace();return l.length?`<div class="alert" role="alert"><b>${l.length===1?'Tienes 1 publicación':'Tienes '+l.length+' publicaciones'} sin Enlace de Publicación. Es obligatorio registrarlo.</b>${l.slice(0,5).map(p=>`<div class="row sp" style="margin-top:8px"><span>${fdia(p.fecha)} ${fhora(p.hora)} · ${esc(p.tema)}</span><button class="btn s p" data-enlace="${p.id}">Poner enlace</button></div>`).join('')}</div>`:''}
+function aviso(){const l=misSinDrive();return l.length?`<div class="alert" role="alert"><b>${l.length===1?'Tienes 1 publicación':'Tienes '+l.length+' publicaciones'} con datos pendientes. Complétalas para que queden registradas.</b>${l.slice(0,5).map(m=>`<div class="row sp" style="margin-top:8px"><span>${fdia(diaP(m))} ${bog(m.publicado_at).hora} · ${esc(cname(ctaOf(m)))} · ${esc(m.red)} · ${esc(corto(m.texto)||m.formato||'')} ${faltan(m).map(x=>req('Falta '+x)).join(' ')}</span><button class="btn s p" data-drive="${esc(m.external_id)}">Completar</button></div>`).join('')}</div>`:''}
 function render(){
  if(SOLO_ADMIN.includes(sec)&&!isAdmin())sec='resumen';
- $('#app').innerHTML=`<header class="top">${VOLVER}<img src="../logo-mark.png" alt="Krea"><div class="tit"><div class="brand">Grupo Krea Capital<span>Área Visual · Publicaciones</span></div></div><button class="btn p" data-nueva="1">+ Nueva publicación</button><span>${esc(me.name)}</span></header>
+ $('#app').innerHTML=`<header class="top">${VOLVER}<img src="../logo-mark.png" alt="Krea"><div class="tit"><div class="brand">Grupo Krea Capital<span>Área Visual · Publicaciones</span></div></div><button class="btn p" data-nueva="1">+ Planificar</button><span>${esc(me.name)}</span></header>
  <div class="shell">${side()}<main>${aviso()}${VIEW[sec]()}</main></div>`;
  const nav=$('.side'),on=$('.nav.on');if(nav&&on&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=on.offsetLeft-nav.offsetLeft-40;
 }
-function verPub(id){if(!pubs.some(p=>p.id===id))return;sec='publicaciones';tabPub='todas';focus=id;render();const r=document.getElementById('p-'+id);if(r)r.scrollIntoView({block:'center'})}
+function verPub(id){if(!pubs.some(p=>p.id===id))return;sec='publicaciones';tabPost='plan';focus=id;render();const r=document.getElementById('p-'+id);if(r)r.scrollIntoView({block:'center'})}
 async function run(q){const r=await q;if(r.error){alert(r.error.message);return false}await refresh();return true}
 
 document.addEventListener('click',async e=>{
@@ -414,13 +501,19 @@ document.addEventListener('click',async e=>{
  else if(d.guardar){const box=b.closest('[data-cuenta]'),nombre=box.querySelector('input[type=text]').value.trim(),redes=[...box.querySelectorAll('input[type=checkbox]:checked')].map(x=>x.value);
   if(!nombre){alert('Escribe el nombre de la cuenta.');return}if(!redes.length){alert('Marca al menos una red social.');return}
   await run(d.guardar==='nueva'?sb.from('vis_cuentas').insert({nombre,redes}):sb.from('vis_cuentas').update({nombre,redes}).eq('id',d.guardar))}
- else if(d.ext){const v=document.getElementById('ext-'+d.ext).value||null;await run(sb.from('vis_redes_ext').update({cuenta_id:v}).eq('ext_id',d.ext))}
+ else if(d.ext){const v=document.getElementById('ext-'+d.ext).value||null,r=document.getElementById('resp-'+d.ext).value||null;await run(sb.from('vis_redes_ext').update({cuenta_id:v,responsable:r}).eq('ext_id',d.ext))}
+ else if(d.aut){const v=document.getElementById('aut-'+d.aut).value||null;await run(sb.from('vis_autores').update({user_id:v}).eq('ext_id',d.aut))}
+ else if(d.det)detalle(d.det);
+ else if(d.drive){const m=postDe(d.drive);if(m)formDrive(m)}
+ else if(d.editpost){const m=postDe(d.editpost);if(m)formPost(m)}
+ else if(d.tabpost){tabPost=d.tabpost;render()}
  else if(d.sync){b.disabled=true;b.textContent='Actualizando…';const r=await sb.functions.invoke('vis-meta-sync',{body:{}});if(r.error)alert('No se pudo actualizar: '+r.error.message);else if(r.data&&r.data.omitido)alert('Se acaba de actualizar. Intenta de nuevo en 2 minutos.');await refresh()}
  else if(d.activar){const c=cuentas.find(x=>x.id===d.activar);if(confirm((c.activa?'¿Desactivar ':'¿Activar ')+c.nombre+'?'))await run(sb.from('vis_cuentas').update({activa:!c.activa}).eq('id',c.id))}
 });
 
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='frm')enviar(e.target)});
-document.addEventListener('change',e=>{const k=e.target.dataset.fecha;if(k){if(k==='desde')dDesde=e.target.value;else dHasta=e.target.value;render();return}
+document.addEventListener('change',e=>{const fl=e.target.dataset.filtro;if(fl){if(fl==='cta')fCta=e.target.value;else fRed=e.target.value;render();return}
+ const k=e.target.dataset.fecha;if(k){if(k==='desde')dDesde=e.target.value;else dHasta=e.target.value;render();return}
  const f=e.target.form;if(!f||f.id!=='frm')return;
  if(e.target.name==='cuenta_id')f.red.innerHTML=opts(redesDe(f.cuenta_id.value),'',f.cuenta_id.value?'Elige…':'Elige primero la cuenta');
  if(e.target.name==='estado')ajustarEnlace()});
@@ -435,7 +528,8 @@ const stop=(t,m)=>{$('#app').innerHTML=`<div class="note card"><h1>${t}</h1><p c
   if(!ok.data)return stop('Sin acceso','Este apartado es solo para el Área Visual y los administradores.');
   const r=await sb.from('profiles').select('*').eq('id',session.user.id).single();if(r.error)throw r.error;me=r.data;
   await load();render();
-  const q=new URLSearchParams(location.search).get('p'),p=pubs.find(x=>x.id===q);
+  const q=new URLSearchParams(location.search).get('p'),p=pubs.find(x=>x.id===q),mq=postDe(q);
+  if(mq){sec='publicaciones';tabPost='todas';focus=q;render();if(puedePost(mq)&&pendiente(mq)){avisados.add(q);formDrive(mq)}else detalle(q)}
   if(p){verPub(p.id);
    if(isAdmin()&&abierta(p)&&abierta(p).estado==='pendiente'){sec='solicitudes';render()}
    else if(permiso(p))formPub(p);
