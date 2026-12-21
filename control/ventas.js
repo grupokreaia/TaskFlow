@@ -44,6 +44,18 @@ st.textContent=`
 .vb-dep-add::before,.vb-dep-add::after{content:'';flex:1;border-top:1px dashed var(--line)}
 .vb-dep-btn{display:inline-flex;align-items:center;gap:8px;border:1.5px solid var(--accent);color:var(--accent);background:transparent;border-radius:999px;padding:8px 18px;font:inherit;font-weight:600;cursor:pointer}
 .vb-dep-btn span{font-size:1.15em}.vb-dep-btn:disabled{opacity:.45;cursor:not-allowed}
+.vb-cnt{display:inline-block;min-width:26px;padding:1px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);text-align:center;font-weight:600}
+.vb-cnt.warn{color:var(--bad);border-color:var(--bad)}
+.vb-qsum,.vb-qcnt{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px}
+.vb-qcnt{padding:8px 10px;border:1px solid var(--line);border-radius:10px}.vb-qcnt .warn{color:var(--bad)}
+.vb-qb{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.vb-qbh{display:flex;align-items:center;gap:10px}.vb-qbt{flex:1;min-width:0;display:flex;flex-direction:column}.vb-qbt .small{overflow-wrap:anywhere}
+.vb-qn{flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}
+.vb-qm{flex:none}
+.vb-qbr{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:6px}
+.vb-qbr>span:last-child{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.vb-ql{display:inline-flex;align-items:center;gap:2px}.vb-ql a{color:var(--accent);font-weight:600}
+.vb-add summary{cursor:pointer;color:var(--accent);list-style:none}.vb-add summary::-webkit-details-marker{display:none}
 .vb-ct .lk{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit}
 .vb-ct td.n .small{display:block}
 .vb-ct :is(th,td){padding-left:8px;padding-right:8px}
@@ -1184,16 +1196,16 @@ function cronFull(lid){
   const ded=E.map(e=>e.pag+(e.pagada?0:e.aj)),tot=E.reduce((a,e)=>a+Number(e.q.monto),0);let acu=0;
   const rest=ded.map(d=>{acu+=d;return Math.max(0,Math.round((tot-acu)*100)/100)});
   const rows=E.map((e,i)=>{const q=e.q,st=cuotaEst(q),ad=e.pag-Number(q.monto),B=e.refs.map(id=>V.bol.find(b=>b.id===id)).filter(Boolean);
-    let nl=0;const lk=B.flatMap(b=>enlDe(b.id)).map(x=>`<a class="lk" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="Abrir comprobante">${++nl}</a>`).join(' · ');
-    const bl=B.map((b,k)=>`<button type="button" class="lk" data-act="v-ver-bol" data-id="${b.id}" title="${esc(bolNum(b))}">${k+1}</button>`).join(' · ');
+    /* contadores: una boleta lleva un comprobante; si falta alguno se avisa */
+    const nB=B.length,nC=B.filter(b=>enlDe(b.id).length).length;
     return `<tr><td class="n" data-l="N.° de cuota"><b>${q.nro}</b></td><td class="n" data-l="Vence">${fdate(q.fecha_venc)}</td>
      <td class="n" data-l="Monto de cuota">${m2(e.cuo)}</td>
      <td class="n" data-l="Pagado">${e.pag>0.005?m2(e.pag):'–'}</td>
      <td class="n" data-l="Restante">${m2(rest[i])}</td><td data-l="Estado">${!e.pagada&&e.pag>0.005?`<span class="pill a">Incompleta</span>${st==='Vencida'?' <span class="pill c">Vencida</span>':''}<span class="small">faltan ${m2(e.aj)}</span>`:`<span class="pill ${CEST[st]}">${st}</span>`}</td>
      <td class="n" data-l="Pagada el">${e.pagada?(e.fpag?fdate(e.fpag):'<span class="small">antes del sistema</span>'):'–'}</td>
-     <td data-l="Comprobantes">${lk||(B.length?'<span class="small warn">falta</span>':'–')}</td><td data-l="Boletas">${bl||'–'}</td>
-     <td class="act" data-l="">${B.length?`<button type="button" class="btn sm" data-act="v-links" data-id="${q.id}" title="Editar enlaces de comprobantes">✎ Enlaces</button>`:''}</td></tr>`}).join('');
-  return `<div class="scroll vb-ctw"><table class="vb-ct" data-nofit="1"><thead><tr><th class="n">N.°</th><th class="n">Vence</th><th class="n">Cuota (S/)</th><th class="n">Pagado (S/)</th><th class="n">Restante (S/)</th><th>Estado</th><th class="n">Pagada el</th><th>Comprobantes</th><th>Boletas</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+     <td class="n" data-l="Comprobantes">${nB?(nC<nB?`<span class="vb-cnt warn" title="Falta${nB-nC>1?'n':''} ${nB-nC} comprobante${nB-nC>1?'s':''}">${nC} de ${nB}</span>`:`<span class="vb-cnt">${nC}</span>`):'–'}</td><td class="n" data-l="Boletas">${nB?`<span class="vb-cnt">${nB}</span>`:'–'}</td>
+     <td class="act" data-l="">${nB?`<button type="button" class="btn sm" data-act="v-links" data-id="${q.id}" title="Ver boletas y comprobantes de la cuota ${q.nro}">Ver más</button>`:''}</td></tr>`}).join('');
+  return `<div class="scroll vb-ctw"><table class="vb-ct" data-nofit="1"><thead><tr><th class="n">N.°</th><th class="n">Vence</th><th class="n">Cuota (S/)</th><th class="n">Pagado (S/)</th><th class="n">Restante (S/)</th><th>Estado</th><th class="n">Pagada el</th><th class="n">Comprobantes</th><th class="n">Boletas</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 /* tarjeta de un lote en Cobranza › Cronogramas (plegable; la tabla se arma al abrirla) */
 function cobCard(x,open){
@@ -1208,17 +1220,24 @@ function cobCardBody(lid){
 }
 document.addEventListener('toggle',ev=>{const d=ev.target;if(!d.classList||!d.classList.contains('vb-lcd'))return;const id=d.dataset.id;
   if(d.open){V.copen.add(id);const b=d.querySelector('.in');if(b&&!b.innerHTML.trim())b.innerHTML=cobCardBody(id)}else V.copen.delete(id)},true);
-/* editar enlaces de comprobantes de las boletas que cubren una cuota */
+/* «Ver más» de una cuota: listado de sus boletas con su comprobante (enlace); ahí mismo se agregan o quitan enlaces */
 function openLinks(qid){
   const q=V.cuo.find(x=>x.id===qid);if(!q)return;const e=cuotasEstado(q.lote_id).find(x=>x.q.id===qid);if(!e)return;
-  const B=e.refs.map(id=>V.bol.find(b=>b.id===id)).filter(Boolean);closePop();
+  const B=e.refs.map(id=>V.bol.find(b=>b.id===id)).filter(Boolean),l=V.lot.find(x=>x.id===q.lote_id),st=cuotaEst(q),nC=B.filter(b=>enlDe(b.id).length).length;closePop();
+  const est=!e.pagada&&e.pag>0.005?'<span class="pill a">Incompleta</span>':`<span class="pill ${CEST[st]}">${st}</span>`;
+  const addF=(b,abierto)=>`<details class="vb-add" ${abierto?'open':''}><summary class="small">${abierto?'Agregar el enlace del comprobante':'＋ Agregar otro enlace'}</summary><div class="fld" style="margin:6px 0 0"><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="vl-${b.id}" type="url" inputmode="url" aria-label="Enlace del comprobante" placeholder="https://drive.google.com/…" style="flex:1;min-width:0"><button type="button" class="btn" data-act="v-link-add" data-id="${b.id}">Agregar</button></div><div class="err" id="e-vl-${b.id}" role="alert"></div></div></details>`;
   const d=document.createElement('div');d.id='vpop';d.dataset.q=qid;
-  d.innerHTML=`<div class="overlay" style="z-index:1000"><div class="modal" role="dialog" aria-modal="true" aria-label="Enlaces de comprobantes" style="max-width:640px">
-   <header><h2>Enlaces · cuota ${q.nro}</h2><button type="button" class="btn sm ghost" data-act="v-pop-close" aria-label="Cerrar">Cerrar</button></header>
-   <div class="body"><p class="hint full" style="grid-column:1/-1;margin:0">Enlaces a los vouchers (Drive u otro). Solo se guardan en el registro; no salen en la boleta.${V.enlOk?'':' <span style="color:var(--bad)">Falta ejecutar en Supabase el SQL vb_011.</span>'}</p>
-   ${B.map(b=>{const L=enlDe(b.id);return `<div class="full vc-lot" style="grid-column:1/-1"><div class="row"><b class="mono">${esc(bolNum(b))}</b><span class="small">${fdate(b.fecha_emision)} · ${esc(tipoLbl(b.tipo))} · ${money2(b.tipo==='Gratuito'?b.valor_ref:b.total)}</span></div>
-     ${L.length?L.map((x,k)=>`<div class="row" style="gap:8px"><a class="lk" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" style="word-break:break-all;color:var(--accent)">${k+1}. ${esc(x.url)}</a><button type="button" class="btn sm danger" data-act="v-link-del" data-id="${x.id}">Quitar</button></div>`).join(''):'<p class="small warn" style="margin:4px 0">Sin enlace del comprobante.</p>'}
-     <div class="fld" style="margin-top:6px"><label for="vl-${b.id}">Agregar enlace</label><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="vl-${b.id}" type="url" inputmode="url" placeholder="https://drive.google.com/…" style="flex:1;min-width:180px"><button type="button" class="btn" data-act="v-link-add" data-id="${b.id}">Agregar</button></div><div class="err" id="e-vl-${b.id}" role="alert"></div></div></div>`}).join('')}</div>
+  d.innerHTML=`<div class="overlay" style="z-index:1000"><div class="modal" role="dialog" aria-modal="true" aria-label="Boletas y comprobantes de la cuota ${q.nro}" style="max-width:620px">
+   <header><h2>Cuota ${q.nro} · boletas y comprobantes</h2><button type="button" class="btn sm ghost" data-act="v-pop-close" aria-label="Cerrar">Cerrar</button></header>
+   <div class="body"><div class="full vb-qsum" style="grid-column:1/-1">${l?`<span>${esc(loteTxt(l))}</span>`:''}<span>Cuota <b>${money2(e.cuo)}</b></span><span>Pagado <b>${money2(e.pag)}</b></span>${est}</div>
+   <div class="full vb-qcnt" style="grid-column:1/-1"><span>Boletas <b>${B.length}</b></span><span class="${nC<B.length?'warn':''}">Comprobantes <b>${nC}</b>${nC<B.length?' · falta'+(B.length-nC>1?'n ':' ')+(B.length-nC):''}</span></div>
+   ${V.enlOk?'':'<p class="hint full" style="grid-column:1/-1;margin:0;color:var(--bad)">Falta ejecutar en Supabase el SQL vb_011.</p>'}
+   ${B.map((b,k)=>{const L=enlDe(b.id);return `<div class="full vb-qb" style="grid-column:1/-1">
+     <div class="vb-qbh"><span class="vb-qn">${k+1}</span><div class="vb-qbt"><b class="mono">${esc(bolNum(b))}</b><span class="small">${fdate(b.fecha_emision)} · ${esc(tipoLbl(b.tipo))}${b.cuota_nro?' · '+esc(cuotaTxt(b)):''}</span></div><b class="mono vb-qm">${money2(b.tipo==='Gratuito'?b.valor_ref:b.total)}</b></div>
+     <div class="vb-qbr"><span class="small">Boleta</span><span>${solPill(b)} <button type="button" class="btn sm" data-act="v-ver-bol" data-id="${b.id}">Ver boleta</button></span></div>
+     <div class="vb-qbr"><span class="small">Comprobante</span><span>${L.length?L.map((x,n)=>`<span class="vb-ql"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="${esc(x.url)}">Abrir${L.length>1?' '+(n+1):''} ↗</a><button type="button" class="btn sm ghost" data-act="v-link-del" data-id="${x.id}" title="Quitar este enlace" aria-label="Quitar enlace">✕</button></span>`).join(''):'<span class="pill c">Falta</span>'}</span></div>
+     ${addF(b,!L.length)}</div>`}).join('')}
+   <p class="hint full" style="grid-column:1/-1;margin:0">Los enlaces de los comprobantes solo se guardan en el registro; no salen en la boleta.</p></div>
    <footer><div></div><div class="r"><button type="button" class="btn primary" data-act="v-pop-close">Listo</button></div></footer></div></div>`;
   document.body.appendChild(d);
 }
