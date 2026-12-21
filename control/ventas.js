@@ -161,7 +161,7 @@ function openCronPop(lid){
    <header><h2>Cronograma de cuotas</h2><button type="button" class="btn sm ghost" data-act="v-pop-close" aria-label="Cerrar">Cerrar</button></header>
    <div class="body"><dl class="dl full" style="grid-column:1/-1"><dt>Lote</dt><dd>${esc(projCod(l.proyecto_id))} · ${esc(loteTxt(l))} · ${esc(modTxt(l))}</dd><dt>Cliente</dt><dd>${esc(c.nombres||'')}</dd><dt>Precio / pagado / saldo</dt><dd class="mono">${money2(l.precio)} / ${money2(pg)} / <b>${money2(Math.max(0,Number(l.precio)-pg))}</b></dd></dl>
    <div class="full" style="grid-column:1/-1">${hay?cronTabla(lid,true):'<p class="hint">Este lote aún no tiene cronograma.</p>'}</div></div>
-   <footer><div>${hay?'':`<button type="button" class="btn" data-act="v-cron" data-id="${lid}">Generar cronograma</button>`}</div><div class="r"><button type="button" class="btn" data-act="v-pop-close">Cerrar</button>${c.id?`<button type="button" class="btn primary" data-act="v-go-cob" data-id="${c.id}">Ver en Cobranza</button>`:''}</div></footer></div></div>`;
+   <footer><div>${hay?'':`<button type="button" class="btn" data-act="v-cron" data-id="${lid}">Generar cronograma</button>`}</div><div class="r">${c.id?`<button type="button" class="btn primary" data-act="v-go-cob" data-id="${c.id}">Ver en Cobranza</button>`:''}</div></footer></div></div>`;
   document.body.appendChild(d);
 }
 function clientesView(){
@@ -422,7 +422,7 @@ function verCli(id,pane){
    <div class="vc-pane" data-pane="lotes" ${pane==='lotes'?'':'hidden'}>${lots}</div>
    <div class="vc-pane" data-pane="boletas" ${pane==='boletas'?'':'hidden'}>${bols}</div>
    <div class="vc-pane" data-pane="cobranza" ${pane==='cobranza'?'':'hidden'}>${cob}</div>`;
-  openModal('Ficha del cliente',body,`<button type="button" class="btn" data-act="close">Cerrar</button>${r.L.length?`<button type="button" class="btn" data-act="v-go-cob" data-id="${id}">Ver cronograma en Cobranza</button>`:''}<button type="button" class="btn primary" data-act="v-edit-cli" data-id="${id}">Editar</button>`);
+  openModal('Ficha del cliente',body,`${r.L.length?`<button type="button" class="btn" data-act="v-go-cob" data-id="${id}">Ver cronograma en Cobranza</button>`:''}<button type="button" class="btn primary" data-act="v-edit-cli" data-id="${id}">Editar</button>`);
   $('#mf').dataset.ficha=id;
 }
 function fichaTab(k){
@@ -978,7 +978,7 @@ async function doEmitVarias(btn,D){
   V.draft=null;await loadAll();
   const lista=()=>ok.map(id=>{const b=V.bol.find(y=>y.id===id);return b?`<div class="row" style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span><b class="mono">${esc(bolNum(b))}</b> · ${money2(b.total)} ${solPill(b)}</span><span><button type="button" class="btn sm" data-act="v-ver-bol" data-id="${b.id}">Ver</button> <button type="button" class="btn sm" data-act="v-pdf" data-id="${b.id}">PDF</button></span></div>`:''}).join('');
   const show=msg=>openModal(ok.length+' boleta'+(ok.length===1?'':'s')+' emitida'+(ok.length===1?'':'s'),`<div class="full" style="grid-column:1/-1">${err?`<p class="note warn" style="margin:0 0 8px">${esc(err)} Las anteriores sí se emitieron.</p>`:''}${lista()}<p class="hint">${msg}</p></div>`,
-    `<button type="button" class="btn" data-act="close">Cerrar</button><button type="button" class="btn primary" data-act="v-emit">Emitir otra</button>`);
+    `<button type="button" class="btn primary" data-act="v-emit">Emitir otra</button>`);
   if(!ok.length){btn.disabled=false;btn.textContent='Emitir '+D.items.length+' boletas';toast(err);return}
   show('Enviando a SUNAT…');
   for(const id of ok)await sb.functions.invoke('vb-sunat',{body:{accion:'enviar',boleta_id:id}}).catch(()=>null);
@@ -987,7 +987,7 @@ async function doEmitVarias(btn,D){
 function emitida(id,msg,wait){
   const b=V.bol.find(y=>y.id===id);if(!b)return;
   openModal('Boleta emitida',`<div class="full" style="grid-column:1/-1;text-align:center"><p style="font-size:18px;margin:6px 0"><b class="mono">${esc(bolNum(b))}</b></p>${msg}</div>`,
-   `<button type="button" class="btn" data-act="close">Cerrar</button><button type="button" class="btn" data-act="v-emit">Emitir otra</button>`+
+   `<button type="button" class="btn" data-act="v-emit">Emitir otra</button>`+
    (wait?'':`${b.xml_path?`<button type="button" class="btn" data-act="v-xml" data-k="xml" data-id="${b.id}">Descargar XML</button>`:''}${b.cdr_path?`<button type="button" class="btn" data-act="v-xml" data-k="cdr" data-id="${b.id}">Descargar CDR</button>`:''}`)+
    `<button type="button" class="btn primary" data-act="v-pdf" data-id="${b.id}">Descargar PDF</button>`);
   $('#mf').dataset.emit=id;
@@ -995,7 +995,7 @@ function emitida(id,msg,wait){
 function verBol(id){
   const b=V.bol.find(x=>x.id===id);if(!b)return;
   openModal('Boleta '+bolNum(b),bolHtml(b)+`<dl class="dl full"><dt>Estado SUNAT</dt><dd>${solPill(b)}${b.sunat_mensaje?' <span class="small">'+esc(b.sunat_mensaje)+'</span>':''}</dd><dt>Emitida</dt><dd>${esc(b.emitido_nombre)} · ${esc(new Date(b.created_at).toLocaleString('es-PE'))}</dd><dt>Comprobante</dt><dd>${compBox(b)}</dd>${b.anulada?`<dt>Anulada</dt><dd>${esc(b.anulada_motivo||'')}${b.anulada_fecha?' · '+esc(new Date(b.anulada_fecha).toLocaleString('es-PE')):''}</dd>`:''}</dl>`,
-   `<button type="button" class="btn" data-act="close">Cerrar</button>`,bolActs(b));
+   ``,bolActs(b));
   $('#mf').dataset.bol=id;
 }
 /* comprobante de una boleta: ver, quitar o agregar el enlace (las anteriores sin él salen en rojo) */
@@ -1285,7 +1285,7 @@ function openLinks(qid){
      <div class="vb-qbr"><span class="small">Comprobante</span><span>${L.length?L.map((x,n)=>`<span class="vb-ql"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="${esc(x.url)}">Abrir${L.length>1?' '+(n+1):''} ↗</a><button type="button" class="btn sm ghost" data-act="v-link-del" data-id="${x.id}" title="Quitar este enlace" aria-label="Quitar enlace">✕</button></span>`).join(''):'<span class="pill c">Falta</span>'}</span></div>
      ${addF(b,!L.length)}</div>`}).join('')}
    <p class="hint full" style="grid-column:1/-1;margin:0">Los enlaces de los comprobantes solo se guardan en el registro; no salen en la boleta.</p></div>
-   <footer><div></div><div class="r"><button type="button" class="btn primary" data-act="v-pop-close">Listo</button></div></footer></div></div>`;
+   </div></div>`;
   document.body.appendChild(d);
 }
 async function linkAdd(bid){
@@ -1326,7 +1326,7 @@ function openCron(lid){
    `<div id="vq-d-box" style="display:contents">`+fld('vq-d',req('Día de pago de cada mes'),`<input id="vq-d" type="number" min="1" max="31" step="1" inputmode="numeric" value="${l.dia_pago||''}">`,'La primera cuota vence el próximo de estos días; las demás, ese día de cada mes (si el mes es más corto, el último día).')+`</div>`+
    `<div id="vq-f-box" style="display:contents">`+fld('vq-f',`<span id="l-vq-f">${req('Fecha de la primera cuota')}</span>`,`<input id="vq-f" type="date" min="2000-01-01" value="${cu.length&&cu[0].fecha_venc<hoy()?esc(cu[0].fecha_venc):''}">`,'<span id="h-vq-f">Las cuotas siguientes vencen el mismo día de cada mes.</span>')+`</div>`+
    `<div class="full hint" id="vq-prev" style="grid-column:1/-1"></div></div>`:'');
-  openModal('Cronograma de cuotas',body,`<button type="button" class="btn" data-act="close">Cerrar</button>${saldo>0&&!cu.length&&l.modalidad!=='Contado'?`<button type="submit" class="btn primary">Generar cronograma</button>`:''}`,cu.length?`<button type="button" class="btn danger" data-act="v-cron-del" data-id="${lid}">Quitar cronograma</button>`:'');
+  openModal('Cronograma de cuotas',body,`${saldo>0&&!cu.length&&l.modalidad!=='Contado'?`<button type="submit" class="btn primary">Generar cronograma</button>`:''}`,cu.length?`<button type="button" class="btn danger" data-act="v-cron-del" data-id="${lid}">Quitar cronograma</button>`:'');
   const f=$('#mf');f.dataset.kind='vq';f.dataset.id=lid;cronPrev();
 }
 /* monto a financiar = precio − separación − inicial */

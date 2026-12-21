@@ -246,6 +246,8 @@ td.act{white-space:nowrap;text-align:right}
  .rec tfoot td{display:block;padding:0;text-align:left}
 }
 td.act .btn+.btn{margin-left:4px}
+/* en celular el botón Cerrar de arriba se vuelve una X para no tapar el título */
+@media (max-width:560px){.modal>header .btn.ghost{font-size:0;padding:0;width:36px;min-width:36px;height:36px;display:inline-grid;place-items:center;flex:none}.modal>header .btn.ghost::after{content:'✕';font-size:17px;line-height:1}}
 @media (max-width:520px){.dl{grid-template-columns:1fr}.dl dt{border:0;padding:8px 0 0}.dl dd{padding:2px 0 8px}}
 .lotgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;align-items:end}
 .lotgrp{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
@@ -2719,7 +2721,7 @@ function fld(id,label,inner,hint,full,help){help=help||HELPD[String(label).repla
 function openModal(title,body,footR,footL=''){
   $('#modal').innerHTML=`<div class="overlay" id="ov"><form class="modal" id="mf" role="dialog" aria-modal="true" aria-label="${esc(title)}" novalidate>
    <header><h2>${esc(title)}</h2><button type="button" class="btn sm ghost" data-act="close" aria-label="Cerrar">Cerrar</button></header>
-   <div class="body">${body}</div><footer><div>${footL}</div><div class="r">${footR}</div></footer></form></div>`;
+   <div class="body">${body}</div>${footR||footL?`<footer><div>${footL}</div><div class="r">${footR}</div></footer>`:''}</form></div>`;
   const first=$('#mf input:not([type=checkbox]),#mf select,#mf textarea');if(first)first.focus();
 }
 const detBtn=(k,id)=>`<button class="btn sm" data-act="detail" data-k="${k}" data-id="${esc(id)}">Ver detalles</button>`;
@@ -2727,7 +2729,7 @@ const dv=v=>(v===''||v==null||v===false)?'<span class="small">—</span>':v;
 function openDetail(k,id){
   const fn=DET[k],d=fn&&fn(id);if(!d)return;
   openModal(d.t,`<dl class="dl">${d.r.map(([l,v])=>`<dt>${l}</dt><dd>${dv(v)}</dd>`).join('')}</dl>`,
-    `<button type="button" class="btn" data-act="close">Cerrar</button>${d.e?`<button type="button" class="btn primary" data-act="${d.e[0]}" data-id="${esc(d.e[1])}">${d.e[2]||'Editar'}</button>`:''}`);
+    `${d.e?`<button type="button" class="btn primary" data-act="${d.e[0]}" data-id="${esc(d.e[1])}">${d.e[2]||'Editar'}</button>`:''}`);
 }
 /* ---------- estado de cada registro: punto amarillo = incompleto, verde = completo ---------- */
 const hasV=v=>v!=null&&String(v).trim()!=='';
@@ -2876,7 +2878,7 @@ function openLotesEd(){
     <div class="err" id="lot-err" role="alert" style="grid-column:1/-1"></div>
     <div id="lot-list" style="grid-column:1/-1"></div>
     <div class="hint" style="grid-column:1/-1">Ejemplo: Manzana A, lote desde 1 hasta 20. Repite para cada manzana o etapa hasta completar el total de lotes del proyecto.</div></div>
-   <footer><div></div><div class="r"><button type="button" class="btn primary" data-act="lot-close">Listo</button></div></footer></div></div>`;
+   </div></div>`;
   renderLotesEd();
   const t=$('#lot-tipo');t.addEventListener('change',()=>{const z=$('#lot-z');z.disabled=!t.value;if(!t.value)z.value='';z.placeholder=t.value?'Ej.: '+(t.value==='Manzana'?'A':'2'):'No aplica'});
   t.focus();
