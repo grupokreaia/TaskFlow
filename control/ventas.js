@@ -795,7 +795,7 @@ function cuotaOpc(lid){
   const ip=E.findIndex(e=>e.q.fecha_venc>=h),prox=E.find(e=>!e.pagada&&e.q.fecha_venc>=h),ant=ip<0?E[E.length-1]:ip>0?E[ip-1]:null,pri=E.find(e=>!e.pagada);
   const out=[];const add=(e,k)=>{if(e&&!e.pagada&&!out.some(o=>o.e===e))out.push({e,k})};
   add(pri,'pri');add(ant&&!ant.pagada?ant:null,'ant');add(prox,'prox');
-  return out.sort((a,b)=>a.e.q.nro-b.e.q.nro).map(o=>({nro:o.e.q.nro,q:o.e.q,k:o.k,lbl:'Cuota '+o.e.q.nro+' de '+E.length+' · '+(o.k==='prox'?'próxima a vencer, '+fdate(o.e.q.fecha_venc):o.k==='ant'?'última vencida, '+fdate(o.e.q.fecha_venc):'primera pendiente'+(o.e.q.fecha_venc<h?', venció '+fdate(o.e.q.fecha_venc):'')+' (para registrar en orden)')}));
+  return out.sort((a,b)=>a.e.q.nro-b.e.q.nro).map(o=>({nro:o.e.q.nro,q:o.e.q,k:o.k,lbl:'Cuota '+o.e.q.nro+' · '+(o.k==='prox'?'próxima a vencer ('+fdate(o.e.q.fecha_venc)+')':o.k==='ant'?'última vencida ('+fdate(o.e.q.fecha_venc)+')':'primera pendiente')}));
 }
 /* vencidas sin boleta que quedan entre la primera pendiente y la última vencida: hay que registrarlas desde la cuota 1 */
 function porRegistrar(lid){const E=cuotasEstado(lid),h=hoy(),ip=E.findIndex(e=>e.q.fecha_venc>=h),lim=ip<0?E.length-1:ip-1;return E.filter((e,i)=>i<lim&&!e.pagada&&e.q.fecha_venc<h)}
