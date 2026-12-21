@@ -755,7 +755,7 @@ function tipoSync(l,changed){
   lab('ve-monto',t==='Gratuito'?'Valor referencial (S/)':t==='Contado'?req('Monto al contado (S/)'):req('Monto del abono (S/)'));
   if(mi){const fijo=t==='Contado'||t==='Gratuito';mi.readOnly=fijo;mi.style.background=fijo?'var(--bg2,#f1f3f2)':'';
     if(fijo)mi.value=l?saldo.toFixed(2):'';else if(changed==='ve-tipo'&&mi.dataset.auto==='1')mi.value=''}
-  if(ht)ht.textContent={Cuota:'Paga la cuota que toca según el cronograma del lote (necesita cronograma).',Separacion:'Separación del lote (debe estar marcada en el lote). Va antes del cronograma; hasta '+SI_MAX+' boletas.',Inicial:'Cuota inicial (debe estar marcada en el lote). Va antes del cronograma; hasta '+SI_MAX+' boletas.',
+  if(ht)ht.textContent={Cuota:'Paga la cuota elegida: la próxima a vencer, la última vencida o la primera pendiente (necesita cronograma).',Separacion:'Separación del lote (debe estar marcada en el lote). Va antes del cronograma; hasta '+SI_MAX+' boletas.',Inicial:'Cuota inicial (debe estar marcada en el lote). Va antes del cronograma; hasta '+SI_MAX+' boletas.',
     Contado:'Paga todo el saldo del lote de una vez; el lote pasa a Vendido.',Dacion:'Pago con un bien. El número de operación y la descripción son opcionales.',
     Gratuito:'Transferencia gratuita: la boleta va con total S/ 0.00 y el saldo del lote como valor referencial. El lote pasa a Vendido.'}[t]||'Cuota necesita el cronograma del lote; separación e inicial no.';
 }
@@ -764,40 +764,56 @@ function tipoSync(l,changed){
    Ej.: 10 cuotas de 1000, pagó 2; paga 3500 → cubre 3, 4 y 5 y la cuota 10 queda en 500. */
 /* cada pago va a lo suyo: separación e inicial (y lo pagado antes) cubren primero la parte inicial;
    cuota y los demás tipos cubren primero las cuotas y lo que sobre pasa a la parte inicial */
+/* cada pago de cuota va a la cuota elegida (pg.t = n.° de cuota; ver cuotaOpc); los demás, a la primera pendiente */
 function repartir(precio,cuotas,pagos){
   const adj=cuotas.map(q=>Number(q.monto)),n=adj.length,pag=adj.map(()=>0),red=adj.map(()=>0),refs=adj.map(()=>[]),fpag=adj.map(()=>null);
-  const addR=(i,r)=>{if(r!=null&&!refs[i].includes(r))refs[i].push(r)};let ini=Math.max(0,Number(precio)-adj.reduce((a,v)=>a+v,0)),fr=0;
+  const addR=(i,r)=>{if(r!=null&&!refs[i].includes(r))refs[i].push(r)};let ini=Math.max(0,Number(precio)-adj.reduce((a,v)=>a+v,0));
+  const libre=i=>adj[i]>0.001,prim=from=>{for(let i=from;i<n;i++)if(libre(i))return i;return -1};
   pagos.forEach(pg=>{const pre=typeof pg==='object'?pg.pre:true;let x=Number(typeof pg==='object'?pg.m:pg),last=-1;const ref=typeof pg==='object'?pg.ref:null,fp=typeof pg==='object'?pg.f||'':'';
     if(pre){const t=Math.min(ini,x);ini-=t;x-=t}
-    for(;;){while(fr<n&&adj[fr]<=0.001)fr++;if(fr>=n||x+0.001<adj[fr])break;x-=adj[fr];pag[fr]+=adj[fr];addR(fr,ref);fpag[fr]=fp;last=fr;fr++}
+    /* desde la cuota elegida (si ya está pagada, la siguiente pendiente; si no hay, la primera pendiente) */
+    const ti=typeof pg==='object'&&pg.t?cuotas.findIndex(q=>Number(q.nro)===Number(pg.t)):-1;let i=ti>=0?prim(ti):-1;if(i<0)i=prim(0);if(i<0)i=n;
+    for(;;){while(i<n&&!libre(i))i++;if(i>=n||x+0.001<adj[i])break;x-=adj[i];pag[i]+=adj[i];adj[i]=0;addR(i,ref);fpag[i]=fp;last=i;i++}
     /* pago parcial: si no alcanza para la cuota que toca, se abona a esa misma cuota (queda Incompleta) */
-    if(last<0&&fr<n&&x>0.001){adj[fr]-=x;pag[fr]+=x;addR(fr,ref);x=0}
+    if(last<0&&i<n&&x>0.001){adj[i]-=x;pag[i]+=x;addR(i,ref);x=0;if(!libre(i))fpag[i]=fp}
     /* lo que sobra se suma como pagado a la última cuota cubierta (p. ej. cuota 5 = 1500) y baja las ÚLTIMAS cuotas pendientes */
-    const x0=x;let k=n-1;while(x>0.001&&k>=fr){const t2=Math.min(adj[k],x);adj[k]-=t2;red[k]+=t2;x-=t2;if(t2>0.001&&k!==last)addR(k,ref);if(adj[k]<=0.001){fpag[k]=fp;k--}}
-    if(x0-x>0.001){const tgt=last>=0?last:fr<n?fr:-1;if(tgt>=0)pag[tgt]+=x0-x}
+    const x0=x;let k=n-1;while(x>0.001&&k>=i){if(!libre(k)){k--;continue}const t2=Math.min(adj[k],x);adj[k]-=t2;red[k]+=t2;x-=t2;if(t2>0.001&&k!==last)addR(k,ref);if(!libre(k)){fpag[k]=fp;k--}}
+    if(x0-x>0.001){const tgt=last>=0?last:i<n?i:-1;if(tgt>=0)pag[tgt]+=x0-x}
     if(!pre&&x>0.001){const t=Math.min(ini,x);ini-=t;x-=t}});
-  return cuotas.map((q,i)=>({q,aj:Math.round(Math.max(0,adj[i])*100)/100,pagada:i<fr||adj[i]<=0.001,pag:Math.round(pag[i]*100)/100,refs:refs[i],fpag:fpag[i],cuo:Math.round(Math.max(0,Number(q.monto)-red[i])*100)/100}));
+  return cuotas.map((q,i)=>({q,aj:Math.round(Math.max(0,adj[i])*100)/100,pagada:adj[i]<=0.001,pag:Math.round(pag[i]*100)/100,refs:refs[i],fpag:fpag[i],cuo:Math.round(Math.max(0,Number(q.monto)-red[i])*100)/100}));
 }
 const fAbono=b=>{const a=V.abo.find(x=>x.id===b.abono_id);return a&&a.fecha_abono||b.fecha_emision};
-const pagosDe=(l,extra)=>[...(Number(l.pagado_previo)>0?[Number(l.pagado_previo)]:[]),...(sepIniDecl(l)>0?[{m:sepIniDecl(l),pre:true}]:[]),...V.bol.filter(b=>b.lote_id===l.id&&!b.anulada).sort((a,b)=>String(a.fecha_emision).localeCompare(String(b.fecha_emision))||String(a.created_at).localeCompare(String(b.created_at))).map(b=>({m:aporte(b),pre:b.tipo==='Separacion'||b.tipo==='Inicial',ref:b.id,f:fAbono(b)})),...(extra!=null?[].concat(extra).map(m=>({m,pre:false})):[])];
-function cuotasEstado(lid,extra){
+const pagosDe=(l,extra,tgt)=>[...(Number(l.pagado_previo)>0?[Number(l.pagado_previo)]:[]),...(sepIniDecl(l)>0?[{m:sepIniDecl(l),pre:true}]:[]),...V.bol.filter(b=>b.lote_id===l.id&&!b.anulada).sort((a,b)=>String(a.fecha_emision).localeCompare(String(b.fecha_emision))||String(a.created_at).localeCompare(String(b.created_at))).map(b=>({m:aporte(b),pre:b.tipo==='Separacion'||b.tipo==='Inicial',ref:b.id,f:fAbono(b),t:b.tipo==='Cuota'?b.cuota_nro:null})),...(extra!=null?[].concat(extra).map(m=>({m,pre:false,t:tgt||null})):[])];
+function cuotasEstado(lid,extra,tgt){
   const l=V.lot.find(x=>x.id===lid);if(!l)return [];
-  const cu=V.cuo.filter(q=>q.lote_id===lid).sort((a,b)=>a.nro-b.nro);return cu.length?repartir(l.precio,cu,pagosDe(l,extra)):[];
+  const cu=V.cuo.filter(q=>q.lote_id===lid).sort((a,b)=>a.nro-b.nro);return cu.length?repartir(l.precio,cu,pagosDe(l,extra,tgt)):[];
 }
+/* cuotas a las que se puede emitir boleta: la próxima a vencer, la última vencida y, para ponerse al día
+   con las de antes, la primera pendiente (desde la cuota 1). Las vencidas de en medio quedan «por registrar» */
+function cuotaOpc(lid){
+  const E=cuotasEstado(lid),h=hoy();if(!E.length)return [];
+  const ip=E.findIndex(e=>e.q.fecha_venc>=h),prox=E.find(e=>!e.pagada&&e.q.fecha_venc>=h),ant=ip<0?E[E.length-1]:ip>0?E[ip-1]:null,pri=E.find(e=>!e.pagada);
+  const out=[];const add=(e,k)=>{if(e&&!e.pagada&&!out.some(o=>o.e===e))out.push({e,k})};
+  add(pri,'pri');add(ant&&!ant.pagada?ant:null,'ant');add(prox,'prox');
+  return out.sort((a,b)=>a.e.q.nro-b.e.q.nro).map(o=>({nro:o.e.q.nro,q:o.e.q,k:o.k,lbl:'Cuota '+o.e.q.nro+' de '+E.length+' · '+(o.k==='prox'?'próxima a vencer, '+fdate(o.e.q.fecha_venc):o.k==='ant'?'última vencida, '+fdate(o.e.q.fecha_venc):'primera pendiente'+(o.e.q.fecha_venc<h?', venció '+fdate(o.e.q.fecha_venc):'')+' (para registrar en orden)')}));
+}
+/* vencidas sin boleta que quedan entre la primera pendiente y la última vencida: hay que registrarlas desde la cuota 1 */
+function porRegistrar(lid){const E=cuotasEstado(lid),h=hoy(),ip=E.findIndex(e=>e.q.fecha_venc>=h),lim=ip<0?E.length-1:ip-1;return E.filter((e,i)=>i<lim&&!e.pagada&&e.q.fecha_venc<h)}
 /* cuota que corresponde pagar: la primera pendiente; el monto no puede ser menor que ella */
-function cuotaPend(lid,prior){
+function cuotaPend(lid,prior,tgt){
   const l=V.lot.find(x=>x.id===lid);if(!l)return null;prior=prior||[];
-  const E=cuotasEstado(lid,prior.length?prior:null);if(!E.length)return {sin:true};
-  const f=E.find(e=>!e.pagada);if(!f)return {fin:true};
+  const E=cuotasEstado(lid,prior.length?prior:null,tgt);if(!E.length)return {sin:true};
+  const f=(tgt?E.find(e=>!e.pagada&&e.q.nro>=Number(tgt)):null)||E.find(e=>!e.pagada);if(!f)return {fin:true};
   const saldo=Math.max(0,Number(l.precio)-abonado(lid)-prior.reduce((a,v)=>a+v,0));
   return {q:f.q,n:E.length,pend:f.aj,min:Math.round(Math.min(f.aj,saldo)*100)/100};
 }
 /* qué cubre un monto: cuotas desde/hasta y adelanto que reduce las últimas */
-function cuotaCubre(lid,m,prior){
-  prior=prior||[];const P=cuotaPend(lid,prior);if(!P||!P.q||!(m>0))return null;
+function cuotaCubre(lid,m,prior,tgt){
+  prior=prior||[];const P=cuotaPend(lid,prior,tgt);if(!P||!P.q||!(m>0))return null;
   if(m+0.001<P.pend)return {desde:P.q.nro,hasta:P.q.nro,n:P.n,adel:0,parcial:true,falta:Math.round((P.pend-m)*100)/100};
-  const A=cuotasEstado(lid,prior.length?prior:null),B=cuotasEstado(lid,[...prior,m]);let hasta=P.q.nro;
-  B.forEach(e=>{if(e.q.nro>=P.q.nro&&e.pagada&&B.filter(x=>x.q.nro<e.q.nro&&x.q.nro>=P.q.nro).every(x=>x.pagada))hasta=Math.max(hasta,e.q.nro)});
+  const A=cuotasEstado(lid,prior.length?prior:null,tgt),B=cuotasEstado(lid,[...prior,m],tgt);let hasta=P.q.nro;
+  /* hasta: última cuota que este pago dejó pagada, de corrido desde la elegida (las que ya estaban pagadas no cuentan) */
+  for(const e of B){if(e.q.nro<P.q.nro)continue;const a=A.find(x=>x.q.id===e.q.id);if(a&&a.pagada)continue;if(!e.pagada)break;hasta=e.q.nro}
   let adel=m;A.forEach(e=>{if(e.q.nro>=P.q.nro&&e.q.nro<=hasta)adel-=e.aj});
   return {desde:P.q.nro,hasta:B.find(e=>e.q.nro===P.q.nro).pagada?hasta:P.q.nro,n:P.n,adel:Math.max(0,Math.round(adel*100)/100)};
 }
@@ -806,15 +822,19 @@ const cubreTxt=(P,cb,m)=>!cb?'':cb.parcial?'Con '+money2(m)+': abono parcial a l
   :'Con '+money2(m)+': '+(cb.hasta>cb.desde?'cubre las cuotas '+cb.desde+' a '+cb.hasta:'cubre la cuota '+cb.desde)+(cb.adel?' y adelanta '+money2(cb.adel)+' a las últimas cuotas':'')+'.';
 function cuotaSync(l,changed){
   const sel=$('#ve-cuota'),h=$('#h-ve-cuota'),mi=$('#ve-monto');if(!sel)return;
-  const P=l?cuotaPend(l.id):null;
+  const O=l?cuotaOpc(l.id):[],cur=sel.value,tg=O.some(o=>String(o.nro)===cur)?Number(cur):O.length===1?O[0].nro:null;
+  const P=l?(tg?cuotaPend(l.id,null,tg):O.length?{elige:true}:cuotaPend(l.id)):null;
+  if(P&&P.elige){sel.innerHTML='<option value="">Elige la cuota</option>'+O.map(o=>`<option value="${o.nro}">${esc(o.lbl)}</option>`).join('');sel.disabled=false;
+    const pr=porRegistrar(l.id);if(h)h.innerHTML=(pr.length?'<span style="color:var(--bad)">Hay '+pr.length+' cuota'+(pr.length>1?'s':'')+' vencida'+(pr.length>1?'s':'')+' por registrar. Para pagarlas, elige «primera pendiente» y regístralas en orden.</span><br>':'')+'Elige la cuota: la próxima a vencer, la última vencida o la primera pendiente.';
+    if(mi&&mi.dataset.auto==='1')mi.value='';return}
   if(!P){sel.innerHTML='<option value="">Primero elige el lote</option>';sel.disabled=true;if(h)h.textContent='Sale del cronograma del lote (Cobranza).'}
   else if(P.sin){sel.innerHTML='<option value="">Sin cronograma</option>';sel.disabled=true;if(h)h.innerHTML='<span style="color:var(--bad)">Este lote no tiene cronograma.</span> Para una boleta de cuota, primero ármalo en Cobranza › Cronograma. Separación e inicial sí se pueden emitir sin él.'}
   else if(P.fin){sel.innerHTML='<option value="0">Cuotas completas</option>';sel.disabled=true;if(h)h.textContent='Todas las cuotas del cronograma ya están cubiertas.'}
-  else{const venc=cuotasEstado(l.id).filter(e=>!e.pagada&&e.q.fecha_venc<hoy()).length;
-    sel.innerHTML=`<option value="${P.q.nro}">Cuota ${P.q.nro} de ${P.n} · ${P.q.fecha_venc<hoy()?'venció':'vence'} ${fdate(P.q.fecha_venc)}</option>`;sel.disabled=true;
+  else{const pr=porRegistrar(l.id);
+    sel.innerHTML=(O.length>1?'<option value="">Elige la cuota</option>':'')+(O.length?O.map(o=>`<option value="${o.nro}" ${o.nro===tg?'selected':''}>${esc(o.lbl)}</option>`).join(''):`<option value="${P.q.nro}">Cuota ${P.q.nro} de ${P.n}</option>`);sel.disabled=O.length<2;
     if(mi&&(changed==='ve-lot'||changed==='ve-proy'||changed==='ve-cli'||mi.dataset.auto==='1')&&changed!=='ve-monto'){mi.value=P.min.toFixed(2);mi.dataset.auto='1'}
-    const m=num(mi&&mi.value),cb=l&&cuotaCubre(l.id,m);
-    if(h)h.innerHTML=(venc?'<span style="color:var(--bad)">Tiene '+venc+' cuota'+(venc>1?'s':'')+' vencida'+(venc>1?'s':'')+' sin pagar: las cuotas se pagan en orden, desde la más antigua. Si ya se pagaron antes de este sistema, regístralas primero en «Registrar boleta anterior».</span><br>':'')+(P.q&&cuotasEstado(l.id).find(e=>e.q.id===P.q.id).pag>0.005?'La cuota '+P.q.nro+' ya tiene abonos: le faltan ':'Monto de la cuota: ')+'<b>'+money2(P.min)+'</b>. Si pagas menos, queda Incompleta; si pagas más, cubre las cuotas siguientes completas y lo que sobra reduce las últimas.'+(cb?'<br>'+cubreTxt(P,cb,m):'')}
+    const m=num(mi&&mi.value),cb=l&&cuotaCubre(l.id,m,null,tg);
+    if(h)h.innerHTML=(pr.length?'<span style="color:var(--bad)">Hay '+pr.length+' cuota'+(pr.length>1?'s':'')+' vencida'+(pr.length>1?'s':'')+' por registrar. Para pagarlas, elige «primera pendiente» y regístralas en orden.</span><br>':'')+(P.q&&cuotasEstado(l.id).find(e=>e.q.id===P.q.id).pag>0.005?'La cuota '+P.q.nro+' ya tiene abonos: le faltan ':'Monto de la cuota: ')+'<b>'+money2(P.min)+'</b>. Si pagas menos, queda Incompleta; si pagas más, cubre las cuotas siguientes completas y lo que sobra reduce las últimas.'+(cb?'<br>'+cubreTxt(P,cb,m):'')}
 }
 /* suma abonada de un lote (boletas no anuladas) */
 /* ej.: 7 cuotas de S/ 1000, pagó 1 y 2; paga S/ 3500 → «CUOTAS 3 A 5 PAGADAS»
@@ -845,10 +865,12 @@ function emitCheck(){
   if(t==='Gratuito')d.op='';
   if(!d.fem){setErr('ve-fem','Indica la fecha de emisión.');ok=false}else if(d.fem>h){setErr('ve-fem','La fecha de emisión no puede ser futura.');ok=false}
   else if(d.fem<addDays(h,-6)){setErr('ve-fem','No puede tener más de 7 días: SUNAT ya no la recibiría.');ok=false}else if(d.fab&&d.fem<d.fab){setErr('ve-fem','No puede ser anterior a la fecha del abono.');ok=false}
-  {const l=V.lot.find(x=>x.id===d.lot),P=l&&t==='Cuota'?cuotaPend(l.id):null;d.cuota=P&&P.q?P.q.nro:null;d.cuotaN=P&&P.q?P.n:null;d.cb=null;
+  {const l=V.lot.find(x=>x.id===d.lot),O=l&&t==='Cuota'?cuotaOpc(l.id):[],tg=O.some(o=>String(o.nro)===String(d.cuota))?Number(d.cuota):null;
+   if(l&&t==='Cuota'&&O.length&&!tg){setErr('ve-cuota','Elige la cuota que paga.');ok=false}
+   const P=l&&t==='Cuota'?cuotaPend(l.id,null,tg):null;d.tgt=tg;d.cuota=P&&P.q?P.q.nro:null;d.cuotaN=P&&P.q?P.n:null;d.cb=null;
    if(P&&P.sin){setErr('ve-cuota','Este lote no tiene cronograma: ármalo primero en Cobranza › Cronograma, o elige Separación o Inicial.');ok=false}
    else if(P&&P.fin){setErr('ve-cuota','Todas las cuotas ya están cubiertas.');ok=false}
-   if(P&&P.q&&m>0)d.cb=cuotaCubre(l.id,m)}
+   if(P&&P.q&&m>0)d.cb=cuotaCubre(l.id,m,null,tg)}
   {const l=V.lot.find(x=>x.id===d.lot);if(l)ok=siCheck('ve',l,t,1+(d.deps||[]).length)&&ok}
   const pay=payerCheck('ve',c);if(!pay.ok)ok=false;d.ptxt=pay.txt;d.pdoc=pay.doc||'';d.pnom=pay.nom||'';
   const box=$('#ve-dup-box');if(box&&!box.hidden&&!d.dup){setErr('ve-dup','Marca la confirmación o corrige el número de operación.');ok=false}
@@ -866,7 +888,7 @@ function emitCheck(){
   /* una boleta por depósito; en cuotas, cada una toma la cuota que toca después de las anteriores */
   {const l=V.lot.find(x=>x.id===d.lot),prior=[];
    d.items=[{monto:d.monto,fab:d.fab,op:d.op,link:d.link},...d.deps].map((x,i)=>{const it={...d,monto:x.monto,fab:x.fab,op:x.op,link:x.link,i};
-     if(t==='Cuota'&&l){const P=cuotaPend(l.id,prior);it.cuota=P&&P.q?P.q.nro:null;it.cuotaN=P&&P.q?P.n:null;it.cb=P&&P.q?cuotaCubre(l.id,num(x.monto),prior):null}
+     if(t==='Cuota'&&l){const P=cuotaPend(l.id,prior,d.tgt);it.cuota=P&&P.q?P.q.nro:null;it.cuotaN=P&&P.q?P.n:null;it.cb=P&&P.q?cuotaCubre(l.id,num(x.monto),prior,d.tgt):null}
      prior.push(num(x.monto));return it});
    if(t==='Cuota'&&d.items.some(it=>!it.cuota)){setErr('ve-monto','Con estos depósitos se pasan de la última cuota: revisa los montos.');return}}
   V.draft=d;previewEmit(d);
@@ -1099,13 +1121,15 @@ function antSync(changed){
   /* tipo cuota: mismo criterio que Nueva boleta (cuota en orden, monto no menor que ella) */
   const box=$('#vr-cuota'),hq=$('#h-vr-cuota'),mi=$('#vr-monto'),esC=gv('vr-tipo')==='Cuota';if(!box)return;
   box.closest('.fld').style.display=esC?'':'none';if(!esC)return;
-  const P=l?cuotaPend(l.id):null;
+  const O=l?cuotaOpc(l.id):[],cur=box.value,tg=O.some(o=>String(o.nro)===cur)?Number(cur):O.length===1?O[0].nro:null;
+  if(l&&O.length>1&&!tg){box.innerHTML='<option value="">Elige la cuota</option>'+O.map(o=>`<option value="${o.nro}">${esc(o.lbl)}</option>`).join('');box.disabled=false;if(hq)hq.textContent='Elige la cuota: la próxima a vencer, la última vencida o la primera pendiente (para registrar en orden).';return}
+  const P=l?cuotaPend(l.id,null,tg):null;
   if(!P){box.innerHTML='<option value="">Primero elige el lote</option>';if(hq)hq.textContent='Sale del cronograma del lote, en orden desde la primera.';return}
   if(P.sin){box.innerHTML='<option value="">Sin cronograma</option>';if(hq)hq.innerHTML='<span style="color:var(--bad)">Este lote no tiene cronograma.</span> Ármalo primero en Cobranza › Cronograma.';return}
   if(P.fin){box.innerHTML='<option value="">Cuotas completas</option>';if(hq)hq.textContent='Todas las cuotas ya están cubiertas.';return}
-  box.innerHTML=`<option value="${P.q.nro}">Cuota ${P.q.nro} de ${P.n} · vencía ${fdate(P.q.fecha_venc)}</option>`;
-  if(mi&&(changed==='vr-lot'||changed==='vr-tipo'||changed==='vr-cli'||!mi.value))mi.value=P.min.toFixed(2);
-  const m=num(mi&&mi.value),cb=cuotaCubre(l.id,m);
+  box.innerHTML=(O.length>1?'<option value="">Elige la cuota</option>':'')+(O.length?O.map(o=>`<option value="${o.nro}" ${o.nro===tg?'selected':''}>${esc(o.lbl)}</option>`).join(''):`<option value="${P.q.nro}">Cuota ${P.q.nro} de ${P.n}</option>`);box.disabled=O.length<2;
+  if(mi&&(changed==='vr-lot'||changed==='vr-tipo'||changed==='vr-cli'||changed==='vr-cuota'||!mi.value))mi.value=P.min.toFixed(2);
+  const m=num(mi&&mi.value),cb=cuotaCubre(l.id,m,null,tg);
   if(hq)hq.innerHTML='Le falta a la cuota: <b>'+money2(P.min)+'</b>. Si el monto es menor, queda Incompleta.'+(cb?' '+cubreTxt(P,cb,m):'');
 }
 async function saveAnt(){
@@ -1128,13 +1152,15 @@ async function saveAnt(){
   if(!(m>0)){setErr('vr-monto','Escribe un monto mayor que 0.');ok=false}else if(Math.round(m*100)!==Math.round(m*100*1e6)/1e6){setErr('vr-monto','Usa como máximo dos decimales.');ok=false}
   else if(l&&m>Number(l.precio)-abonado(l.id)+0.001){setErr('vr-monto','Supera el saldo del lote ('+money2(Math.max(0,l.precio-abonado(l.id)))+').');ok=false}
   let cuota=null;
-  if(t==='Cuota'&&l){const P=cuotaPend(l.id);
+  let tgA=null;
+  if(t==='Cuota'&&l){const O=cuotaOpc(l.id);tgA=O.some(o=>String(o.nro)===gv('vr-cuota'))?Number(gv('vr-cuota')):O.length===1?O[0].nro:null;const P=cuotaPend(l.id,null,tgA);
     if(!P||P.sin){setErr('vr-cuota','Este lote no tiene cronograma: ármalo primero en Cobranza › Cronograma.');ok=false}
     else if(P.fin){setErr('vr-cuota','Todas las cuotas ya están cubiertas.');ok=false}
+    else if(O.length&&!tgA){setErr('vr-cuota','Elige la cuota que pagó.');ok=false}
     else cuota=P.q.nro}
   if(!ok){const e=$('#mf .err:not(:empty)');if(e)e.scrollIntoView({block:'center',behavior:'smooth'});return}
   /* antes de registrar se muestra la boleta tal como quedará guardada */
-  V.antD={vals:antVals(),cli:c.id,lot:l.id,serie,nro,fe,t,m,cuota,fab,op,link,pay,cb:cuota?cuotaCubre(l.id,m):null,cuotaN:cuota?(cuotaPend(l.id)||{}).n:null};
+  V.antD={vals:antVals(),cli:c.id,lot:l.id,serie,nro,fe,t,m,cuota,fab,op,link,pay,cb:cuota?cuotaCubre(l.id,m,null,tgA):null,cuotaN:cuota?(cuotaPend(l.id,null,tgA)||{}).n:null};
   previewAnt();
 }
 /* valores del formulario, para volver a editarlo tal cual */
@@ -1240,13 +1266,14 @@ function cronFull(lid){
      (con su adicional) y, en las que faltan, lo que queda por pagar; así se actualiza con cada pago */
   const ded=E.map(e=>e.pag+(e.pagada?0:e.aj)),tot=E.reduce((a,e)=>a+Number(e.q.monto),0);let acu=0;
   const rest=ded.map(d=>{acu+=d;return Math.max(0,Math.round((tot-acu)*100)/100)});
+  const PR=new Set(porRegistrar(lid).map(e=>e.q.id));
   const rows=E.map((e,i)=>{const q=e.q,st=cuotaEst(q),ad=e.pag-Number(q.monto),B=e.refs.map(id=>V.bol.find(b=>b.id===id)).filter(Boolean);
     /* contadores: una boleta lleva un comprobante; si falta alguno se avisa */
     const nB=B.length,nC=B.filter(b=>enlDe(b.id).length).length;
     return `<tr><td class="n" data-l="N.° de cuota"><b>${q.nro}</b></td><td class="n" data-l="Vence">${fdate(q.fecha_venc)}</td>
      <td class="n" data-l="Monto de cuota">${m2(e.cuo)}</td>
      <td class="n" data-l="Pagado">${e.pag>0.005?m2(e.pag):'–'}</td>
-     <td class="n" data-l="Restante">${m2(rest[i])}</td><td data-l="Estado">${!e.pagada&&e.pag>0.005?`<span class="pill a">Incompleta</span>${st==='Vencida'?' <span class="pill c">Vencida</span>':''}<span class="small">faltan ${m2(e.aj)}</span>`:`<span class="pill ${CEST[st]}">${st}</span>`}</td>
+     <td class="n" data-l="Restante">${m2(rest[i])}</td><td data-l="Estado">${!e.pagada&&e.pag>0.005?`<span class="pill a">Incompleta</span>${st==='Vencida'?' <span class="pill c">Vencida</span>':''}<span class="small">faltan ${m2(e.aj)}</span>`:`<span class="pill ${CEST[st]}">${st}</span>`}${PR.has(q.id)?'<span class="small" style="color:var(--bad)">boleta por registrar</span>':''}</td>
      <td class="n" data-l="Pagada el">${e.pagada?(e.fpag?fdate(e.fpag):'<span class="small">antes del sistema</span>'):'–'}</td>
      <td class="n" data-l="Comprobantes">${nB?(nC<nB?`<span class="vb-cnt warn" title="Falta${nB-nC>1?'n':''} ${nB-nC} comprobante${nB-nC>1?'s':''}">${nC} de ${nB}</span>`:`<span class="vb-cnt">${nC}</span>`):'–'}</td><td class="n" data-l="Boletas">${nB?`<span class="vb-cnt">${nB}</span>`:'–'}</td>
      <td class="act" data-l="">${nB?`<button type="button" class="btn sm" data-act="v-links" data-id="${q.id}" title="Ver boletas y comprobantes de la cuota ${q.nro}">Ver más</button>`:''}</td></tr>`}).join('');
@@ -1256,7 +1283,7 @@ function cronFull(lid){
 function cobCard(x,open){
   const l=x.l,E=cuotasEstado(l.id),np=E.filter(e=>e.pagada).length,nx=E.find(e=>!e.pagada);
   const sub=[projCod(l.proyecto_id),E.length?E.length+' cuota'+(E.length>1?'s':''):'sin cronograma','Precio '+money2(l.precio),...(Number(l.separacion)>0?['Separación '+money2(l.separacion)]:[]),...(Number(l.inicial)>0?['Inicial '+money2(l.inicial)]:[]),...(nx?['Próxima: cuota '+nx.q.nro+' el '+fdate(nx.q.fecha_venc)]:E.length?['Cuotas completas']:[])].map(esc).join(' · ');
-  return `<div class="card vb-lc"><details class="vb-lcd" data-id="${l.id}" ${open?'open':''}><summary><span class="tg" aria-hidden="true">▾</span><div class="hd"><b>${esc(loteTxt(l))} · ${esc(x.c.nombres||'')}</b> ${lotPendTag(l)}<span class="small">${sub}</span></div>
+  return `<div class="card vb-lc"><details class="vb-lcd" data-id="${l.id}" ${open?'open':''}><summary><span class="tg" aria-hidden="true">▾</span><div class="hd"><b>${esc(loteTxt(l))} · ${esc(x.c.nombres||'')}</b> ${lotPendTag(l)}${(n_=>n_?` <span class="pill c" title="Cuotas vencidas sin boleta: regístralas en orden desde la primera pendiente">${n_} por registrar</span>`:'')(porRegistrar(l.id).length)}<span class="small">${sub}</span></div>
    <span class="bd ${x.venc.length?'venc':''}">${E.length?np+'/'+E.length+' pagadas · ':''}saldo ${money2(x.saldo)}${x.venc.length?' · '+x.venc.length+' vencida'+(x.venc.length>1?'s':''):''}</span></summary>
    <div class="in">${open?cobCardBody(l.id):''}</div></details></div>`;
 }
