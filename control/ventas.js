@@ -269,13 +269,15 @@ function cliLotFields(id){
    fld('v-lote',lab('Lote'),`<select id="v-lote" disabled>${cliLotOpts('')}</select>`,'Solo aparecen los lotes libres. Si un lote sale «sin datos», complétale área y precio en «Lotes y clientes».');
 }
 /* modalidad de compra de un lote: Financiado (con número de cuotas) o Contado */
-const modTxt=l=>(l.modalidad==='Contado'?'Al contado':l.modalidad==='Financiado'?'Financiado'+(l.n_cuotas?' · '+l.n_cuotas+' cuotas':''):'Sin modalidad')+(siTipos(l).length?' · con '+siTipos(l).map(t=>t==='Separacion'?'separación':'inicial').join(' e '):'');
+const modTxt=l=>(l.modalidad==='Contado'?'Al contado':l.modalidad==='Financiado'?'Financiado'+(l.n_cuotas?' · '+l.n_cuotas+' cuotas':'')+(Number(l.monto_cuota)>0&&Number(l.n_cuotas)>1?' de '+money2(l.monto_cuota):''):'Sin modalidad')+(siTipos(l).length?' · con '+siTipos(l).map(t=>t==='Separacion'?'separación':'inicial').join(' e '):'');
 /* separación e inicial: se marcan por lote (botón «Modalidad y pagos»); sus montos salen de sus boletas (hasta 5 de cada una).
    Orden: cliente → lote → boletas de separación/inicial (con comprobante) → cronograma (financiado) o pago al contado */
 const SI_MAX=5;
 /* registros anteriores a un cambio: lo que les falta completar sale con etiqueta roja y se exige antes de seguir */
 const lotPend=l=>l?[...(!l.modalidad?['modalidad']:[]),...(l.req_separacion==null||l.req_inicial==null?['separación e inicial']:[])]:[];
-const lotPendTag=l=>{const P=lotPend(l);return P.length?`<span class="pill c" title="Complétalo en la ficha del cliente › Editar › «Modalidad y pagos»">Falta: ${esc(P.join(' y '))}</span>`:''};
+/* monto de cuota: obligatorio en todo lote financiado de 2 cuotas o más (los anteriores a este cambio se marcan en rojo) */
+const mcFalta=l=>!!l&&l.modalidad==='Financiado'&&Number(l.n_cuotas)>1&&!(Number(l.monto_cuota)>0);
+const lotPendTag=l=>{const P=[...lotPend(l),...(mcFalta(l)?['monto de cuota']:[])];return P.length?`<span class="pill c" title="Complétalo en la ficha del cliente › Editar › «Modalidad y pagos»">Falta: ${esc(P.join(' y '))}</span>`:''};
 const siTipos=l=>[...(l&&l.req_separacion?['Separacion']:[]),...(l&&l.req_inicial?['Inicial']:[])];
 const siBols=(lid,t)=>V.bol.filter(b=>b.lote_id===lid&&!b.anulada&&b.tipo===t);
 const siSum=(lid,t)=>Math.round(siBols(lid,t).reduce((a,b)=>a+Number(b.total),0)*100)/100;
@@ -292,32 +294,53 @@ function openModLot(lid){
    <div class="body"><p class="hint full" style="grid-column:1/-1;margin:0"><b>${esc(projName(l.proyecto_id))} · ${esc(loteTxt(l))}</b> · precio ${money2(l.precio)}</p>
    ${fld('vm-mod',req('Modalidad de compra'),`<select id="vm-mod"><option value="">Elige</option><option value="Financiado" ${l.modalidad==='Financiado'?'selected':''}>Financiado (en cuotas)</option><option value="Contado" ${l.modalidad==='Contado'?'selected':''}>Al contado</option></select>`,'',true)}
    <div id="vm-n-box" style="display:contents">${fld('vm-n',req('Número de cuotas'),`<input id="vm-n" type="number" min="1" max="120" step="1" inputmode="numeric" value="${l.n_cuotas||''}">`,'Con esto se arma el cronograma en Cobranza.',true)}</div>
+   <div id="vm-mc-box" style="display:contents">${fld('vm-mc',req('Monto de cuota (S/)'),`<input id="vm-mc" type="number" min="0.01" step="0.01" inputmode="decimal" value="${Number(l.monto_cuota)>0?l.monto_cuota:''}">`,'De la cuota 1 a la penúltima se cobra este monto; la última cuota es el restante.'+(V.cuo.some(q=>q.lote_id===lid)?' Si lo cambias, se recalculan las cuotas del cronograma.':''),true)}<div class="hint full" id="vm-mc-prev" style="grid-column:1/-1"></div></div>
    <div class="fld full"><label>¿Paga separación o inicial?</label><div class="vm-checks"><label class="checks"><input type="checkbox" id="vm-hs" style="width:auto" ${l.req_separacion?'checked':''}><span>Separación</span></label><label class="checks"><input type="checkbox" id="vm-hi" style="width:auto" ${l.req_inicial?'checked':''}><span>Inicial</span></label></div>
     <div class="hint">Solo se marca aquí. Los montos salen de sus boletas (hasta ${SI_MAX} de cada una, cada una con su comprobante), que se emiten antes del cronograma o del pago al contado.</div><div class="err" id="e-vm-si" role="alert"></div></div></div>
    <footer><div></div><div class="r"><button type="button" class="btn" data-act="v-pop-close">Cancelar</button><button type="submit" class="btn primary">Guardar</button></div></footer></form></div>`;
   document.body.appendChild(d);d.querySelector('#vpf').dataset.id=lid;modLotSync();$('#vm-mod').focus();
 }
 function closePop(){const d=$('#vpop');if(d)d.remove()}
-function modLotSync(){const b=$('#vm-n-box');if(b)b.style.display=gv('vm-mod')==='Financiado'?'contents':'none'}
+function modLotSync(){const fin=gv('vm-mod')==='Financiado',n=num(gv('vm-n')),b=$('#vm-n-box'),m=$('#vm-mc-box');if(b)b.style.display=fin?'contents':'none';if(m)m.style.display=fin&&n>1?'contents':'none';
+  const pv=$('#vm-mc-prev'),f=$('#vpf');if(!pv||!f)return;const mc=num(gv('vm-mc'));if(!(fin&&n>1&&Number.isInteger(n)&&mc>0)){pv.textContent='';return}
+  const T=mcTotal(f.dataset.id),r=Math.round((T.tot-mc*(n-1))*100)/100;
+  pv.innerHTML=r>0?`${n-1} cuota${n>2?'s':''} de ${money2(mc)} + última de ${money2(r)} = ${money2(T.tot)}${T.est?' (monto a financiar estimado: precio − separación − inicial emitidas)':''}`:`<span style="color:var(--bad)">${n-1} cuotas de ${money2(mc)} ya suman más que ${money2(T.tot)}${T.est?' (monto a financiar estimado)':''}.</span>`}
+/* total que se reparte en las cuotas: el del cronograma si ya existe; si no, precio − separación − inicial emitidas */
+function mcTotal(lid){const cu=V.cuo.filter(q=>q.lote_id===lid);if(cu.length)return {tot:Math.round(cu.reduce((a,q)=>a+Number(q.monto),0)*100)/100,cu};
+  const l=V.lot.find(x=>x.id===lid)||{};return {tot:Math.round((Number(l.precio)-(l.req_separacion?siSum(lid,'Separacion'):0)-(l.req_inicial?siSum(lid,'Inicial'):0))*100)/100,est:!!(l.req_separacion||l.req_inicial),cu}}
+/* cuotas 1..n-1 = monto de cuota; la última = el restante */
+function mcPlan(tot,n,mc){const t=Math.round(tot*100),m=Math.round(mc*100);return Array.from({length:n},(_,i)=>(i===n-1?t-m*(n-1):m)/100)}
 async function saveModLot(){
-  const f=$('#vpf'),lid=f.dataset.id,mod=gv('vm-mod'),n=num(gv('vm-n')),hs=$('#vm-hs').checked,hi=$('#vm-hi').checked;let ok=true;
-  ['vm-mod','vm-n','vm-si'].forEach(i=>{const e=$('#e-'+i);if(e)e.textContent=''});
+  const f=$('#vpf'),lid=f.dataset.id,mod=gv('vm-mod'),n=num(gv('vm-n')),hs=$('#vm-hs').checked,hi=$('#vm-hi').checked,mc=num(gv('vm-mc'));let ok=true;
+  ['vm-mod','vm-n','vm-mc','vm-si'].forEach(i=>{const e=$('#e-'+i);if(e)e.textContent=''});
   if(!mod){setErr('vm-mod','Elige la modalidad.');ok=false}
   {const q=[...(!hs&&siBols(lid,'Separacion').length?['separación']:[]),...(!hi&&siBols(lid,'Inicial').length?['inicial']:[])];
    if(q.length){setErr('vm-si','Ya hay boletas de '+q.join(' e ')+': no se puede desmarcar.');ok=false}}
   if(mod==='Contado'&&V.cuo.some(q=>q.lote_id===lid)){setErr('vm-mod','Este lote ya tiene cronograma: quítalo primero en Cobranza para pasarlo al contado.');ok=false}
   if(mod==='Financiado'&&!(n>=1&&n<=120&&Number.isInteger(n))){setErr('vm-n','Escribe un número entero de cuotas (1 a 120).');ok=false}
+  const T=mcTotal(lid),usaMc=mod==='Financiado'&&n>1&&Number.isInteger(n);
+  if(usaMc){if(!gv('vm-mc'))setErr('vm-mc','Falta el monto de cuota.'),ok=false;
+    else if(!(mc>0)||Math.round(mc*100)!==mc*100)setErr('vm-mc','Escribe un monto mayor a 0 con hasta 2 decimales.'),ok=false;
+    else{const nn=T.cu.length||n;if(!(T.tot-mc*(nn-1)>0.001))setErr('vm-mc',`Con ${nn-1} cuotas de ${money2(mc)} se pasa de ${money2(T.tot)}${T.cu.length?' (total del cronograma)':''}: baja el monto de cuota.`),ok=false}}
   if(!ok)return;
   const btn=f.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='Guardando…';
-  const r=await sb.from('vb_lotes').update({modalidad:mod,n_cuotas:mod==='Financiado'?n:null,req_separacion:hs,req_inicial:hi}).eq('id',lid).select().single();
-  if(r.error){btn.disabled=false;btn.textContent='Guardar';toast(r.error.code==='42703'||r.error.code==='PGRST204'?'Falta ejecutar en Supabase el SQL vb_013.':dbErr(r.error));return}
+  const r=await sb.from('vb_lotes').update({modalidad:mod,n_cuotas:mod==='Financiado'?n:null,req_separacion:hs,req_inicial:hi,monto_cuota:usaMc?mc:null}).eq('id',lid).select().single();
+  if(r.error){btn.disabled=false;btn.textContent='Guardar';toast(r.error.code==='42703'||r.error.code==='PGRST204'?'Falta ejecutar en Supabase el SQL '+(/monto_cuota/.test(r.error.message||'')?'vb_014':'vb_013')+'.':dbErr(r.error));return}
+  /* con cronograma: las cuotas 1..n-1 pasan al monto de cuota y la última queda con el restante */
+  let recal=false;if(usaMc&&T.cu.length>1){const cu=T.cu.slice().sort((a,b)=>a.nro-b.nro),M=mcPlan(T.tot,cu.length,mc);
+    if(cu.some((q,i)=>Math.abs(Number(q.monto)-M[i])>0.001)){const last=cu.at(-1).nro;
+      const a=await sb.from('vb_cuotas').update({monto:mc}).eq('lote_id',lid).lt('nro',last).select();
+      const b=a.error?a:await sb.from('vb_cuotas').update({monto:M.at(-1)}).eq('lote_id',lid).eq('nro',last).select();
+      if(b.error){btn.disabled=false;btn.textContent='Guardar';toast('Se guardó el monto, pero no se pudo recalcular el cronograma: '+dbErr(b.error));return}
+      const up=[...(a.data||[]),...(b.data||[])];V.cuo=V.cuo.map(q=>up.find(u=>u.id===q.id)||q);recal=true}}
   const i=V.lot.findIndex(x=>x.id===lid);if(i>=0)V.lot[i]=r.data;closePop();
   const sp=document.querySelector(`#mf .vm-txt[data-id="${lid}"]`);if(sp)sp.textContent=modTxt(r.data);
   const tg=document.querySelector(`#mf .vm-tag[data-id="${lid}"]`);if(tg)tg.innerHTML=lotPendTag(r.data);
+  render();
   const hayCron=V.cuo.some(q=>q.lote_id===lid),mf=$('#mf');
   if(mf&&mf.dataset.kind==='vq'&&mf.dataset.id===lid)openCron(lid);
   else if(mf&&mf.dataset.ficha)verCli(mf.dataset.ficha,'lotes');
-  toast('Datos de compra guardados'+(hayCron?'. Si cambió el número de cuotas, rehaz el cronograma en Cobranza.':''));
+  toast('Datos de compra guardados'+(recal?'. Cronograma recalculado con el nuevo monto de cuota.':hayCron?'. Si cambió el número de cuotas, rehaz el cronograma en Cobranza.':''));
 }
 function cliLotOpts(pid){
   if(!pid)return '<option value="">Primero elige el proyecto</option>';
@@ -899,6 +922,7 @@ function siCheck(p,l,t,n){
   if(t==='Separacion'||t==='Inicial'){const nm=t==='Separacion'?'separación':'inicial',ya=siBols(l.id,t).length;
     if(!siTipos(l).includes(t)){setErr(p+'-tipo','Este lote no tiene '+nm+' marcada. Márcala en la ficha del cliente › Editar › «Modalidad y pagos».');return false}
     if(ya+n>SI_MAX){setErr(p+'-tipo','Máximo '+SI_MAX+' boletas de '+nm+' por lote (ya tiene '+ya+').');return false}}
+  if(t==='Cuota'&&mcFalta(l)&&V.cuo.some(q=>q.lote_id===l.id)){setErr(p+'-tipo','Este cronograma no tiene monto de cuota: agrégalo antes (ficha del cliente › Editar › «Modalidad y pagos», o Cobranza › Cronograma › «Agregar monto de cuota»).');return false}
   if(t==='Contado'){const F=siFalta(l);if(F.length){setErr(p+'-tipo','Antes del pago al contado falta '+siFaltaTxt(F)+'.');return false}}
   return true;
 }
@@ -1339,6 +1363,7 @@ function openCron(lid){
   const l=V.lot.find(x=>x.id===lid);if(!l)return;const c=cliBy(l.cliente_id)||{},cu=V.cuo.filter(q=>q.lote_id===lid).sort((a,b)=>a.nro-b.nro),pag=abonado(lid),saldo=Math.max(0,Number(l.precio)-pag);
 
   const body=`<dl class="dl full"><dt>Lote</dt><dd>${esc(projName(l.proyecto_id))} · ${esc(loteTxt(l))}</dd><dt>Cliente</dt><dd>${esc(c.nombres||'')}</dd><dt>Precio / pagado / saldo</dt><dd class="mono">${money2(l.precio)} / ${money2(pag)} / <b>${money2(saldo)}</b></dd></dl>`+
+   (cu.length>1&&(mcFalta(l)||Number(l.monto_cuota)>0)?`<div class="full" style="grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap">${mcFalta(l)?'<span class="pill c">Falta: monto de cuota</span><span class="small" style="color:var(--bad)">Agrégalo: de la cuota 1 a la penúltima se cobra ese monto y la última queda con el restante.</span>':`<span>Monto de cuota: <b class="mono">${money2(l.monto_cuota)}</b> <span class="small">(la última es el restante)</span></span>`}<button type="button" class="btn sm${mcFalta(l)?' primary':''}" data-act="v-modlot" data-id="${lid}">${mcFalta(l)?'Agregar monto de cuota':'Cambiar'}</button></div>`:'')+
    (cu.length?`<div class="full" style="grid-column:1/-1">${cronTabla(lid,true)}</div>`:'<p class="hint full" style="grid-column:1/-1">Este lote no tiene cronograma. Es opcional: sirve para recibir avisos de cuotas por vencer y vencidas.</p>')+
    /* con cronograma ya no se rehace: los pagos grandes cubren varias cuotas solos */
    (saldo>0&&!cu.length&&l.modalidad==='Contado'?`<div class="full" style="grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span><b>Al contado:</b> no lleva cronograma. ${siTipos(l).length?'Primero se emiten las boletas de '+siTipos(l).map(t=>t==='Separacion'?'separación':'inicial').join(' e ')+' y luego la boleta «Al contado» por el saldo.':'Se paga con una boleta «Al contado» por el saldo.'}</span><button type="button" class="btn sm" data-act="v-modlot" data-id="${lid}">Cambiar modalidad</button></div>`:'')+
@@ -1346,7 +1371,7 @@ function openCron(lid){
    /* la modalidad y el número de cuotas se registran en la ficha del cliente (botón «Modalidad»); aquí solo se muestran */
    `<input type="hidden" id="vq-mod" value="${esc(l.modalidad||'')}"><input type="hidden" id="vq-n" value="${l.modalidad==='Financiado'&&l.n_cuotas?l.n_cuotas:''}">`+
    `<div class="fld full"><label>Modalidad de compra</label><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${l.modalidad?`<b>${esc(modTxt(l))}</b>`:'<span class="pill a">Sin definir</span>'}<button type="button" class="btn sm" data-act="v-modlot" data-id="${lid}">${l.modalidad?'Cambiar':'Definir modalidad'}</button></div>
-    <div class="hint">${l.modalidad?'Viene de la ficha del cliente.':'Defínela aquí o en la ficha del cliente (botón «Modalidad») para generar el cronograma.'}</div><div class="err" id="e-vq-mod" role="alert"></div><div class="err" id="e-vq-n" role="alert"></div></div>`+
+    <div class="hint">${l.modalidad?'Viene de la ficha del cliente.':'Defínela aquí o en la ficha del cliente (botón «Modalidad») para generar el cronograma.'}</div><div class="err" id="e-vq-mod" role="alert"></div><div class="err" id="e-vq-n" role="alert"></div><div class="err" id="e-vq-mc" role="alert"></div>${mcFalta(l)?'<p class="note warn" style="margin:6px 0 0">Falta el <b>monto de cuota</b>: agrégalo con el botón «Cambiar». De la cuota 1 a la penúltima se cobra ese monto y la última es el restante.</p>':''}</div>`+
    /* separación e inicial: se marcan en «Modalidad y pagos»; sus montos salen de sus boletas */
    (()=>{const F=siFalta(l);return `<div class="fld full"><label>Separación e inicial</label><div>${siTipos(l).length?siTipos(l).map(t=>{const B=siBols(lid,t);return `<div class="small">${t==='Separacion'?'Separación':'Inicial'}: ${B.length?'<b>'+money2(siSum(lid,t))+'</b> en '+B.length+' boleta'+(B.length>1?'s':''):'<span style="color:var(--bad)">sin boleta</span>'}</div>`}).join(''):'<span class="small">Este lote no paga separación ni inicial.</span>'}</div>
      ${F.length?`<p class="note warn" style="margin:6px 0 0">Antes de generar el cronograma falta ${esc(siFaltaTxt(F))}. Emítela en Boletas › Nueva boleta (o en «Registrar boleta anterior») con su comprobante.</p>`:''}<div class="err" id="e-vq-si" role="alert"></div></div>`})()+
@@ -1377,10 +1402,12 @@ function proxDia(d){
 function cronPlan(lid){
   const D=cronDatos(lid);if(!D||!D.mod||!(D.n>=1)||!Number.isInteger(D.n)||!D.f||!(D.fin>0))return null;
   if(D.mod!=='Contado'&&!(D.d>=1&&D.d<=31))return null;
-  const tot=Math.round(D.fin*100),n=D.n,base=Math.floor(tot/n),out=[];
+  if(D.n>1&&mcFalta(D.l))return null;
+  /* cuotas 1..n-1 = monto de cuota; la última = el restante */
+  const n=D.n,M=n>1?mcPlan(D.fin,n,Number(D.l.monto_cuota)):[D.fin],out=[];
   const [y,m,d0]=D.f.split('-').map(Number);
   for(let i=0;i<n;i++){const dt=new Date(Date.UTC(y,m-1+i,1)),last=new Date(Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()+1,0)).getUTCDate(),dd=i===0?d0:D.d;
-    out.push({nro:i+1,fecha_venc:dt.getUTCFullYear()+'-'+String(dt.getUTCMonth()+1).padStart(2,'0')+'-'+String(Math.min(dd,last)).padStart(2,'0'),monto:(i===n-1?tot-base*(n-1):base)/100})}
+    out.push({nro:i+1,fecha_venc:dt.getUTCFullYear()+'-'+String(dt.getUTCMonth()+1).padStart(2,'0')+'-'+String(Math.min(dd,last)).padStart(2,'0'),monto:M[i]})}
   return out;
 }
 function cronSync(){
@@ -1394,7 +1421,7 @@ function cronSync(){
 }
 function cronPrev(){if(!$('#vq-mod'))return;cronSync();const f=$('#mf'),b=$('#vq-prev');if(!b)return;const P=cronPlan(f.dataset.id);if(!P){b.textContent='';return}
   const l=V.lot.find(x=>x.id===f.dataset.id),cub=repartir(l.precio,P,pagosDe(l)).filter(e=>e.pagada).length;
-  b.textContent=P.length+' cuotas: '+P.slice(0,3).map(q=>fdate(q.fecha_venc)+' '+money2(q.monto)).join(' · ')+(P.length>3?' …':'')+(cub?' · con lo ya pagado quedan cubiertas '+cub+' cuota'+(cub>1?'s':''):'')}
+  b.textContent=P.length+' cuotas: '+P.slice(0,3).map(q=>fdate(q.fecha_venc)+' '+money2(q.monto)).join(' · ')+(P.length>3?' … última: '+fdate(P.at(-1).fecha_venc)+' '+money2(P.at(-1).monto):'')+(cub?' · con lo ya pagado quedan cubiertas '+cub+' cuota'+(cub>1?'s':''):'')}
 async function saveCron(){
   clearErrs();const f=$('#mf'),lid=f.dataset.id,D=cronDatos(lid);let ok=true;if(!D)return;
   if(!D.mod){setErr('vq-mod','Primero define la modalidad de compra (botón «Definir modalidad»).');ok=false}
@@ -1406,7 +1433,8 @@ async function saveCron(){
   if(D.mod==='Financiado'&&gv('vq-n')&&!(D.n>=1&&D.n<=120&&Number.isInteger(D.n))){setErr('vq-n','El número de cuotas no es válido: corrígelo con el botón «Cambiar».');ok=false}
   if(D.mod==='Contado'||D.ant){if(!gv('vq-f')){setErr('vq-f',D.mod==='Contado'?'Indica la fecha de pago.':'Indica la fecha de la primera cuota.');ok=false}else if(gv('vq-f')<'2000-01-01'){setErr('vq-f','Revisa la fecha.');ok=false}}
   else if(!(D.d>=1&&D.d<=31&&Number.isInteger(D.d))){setErr('vq-d','Escribe un día del 1 al 31.');ok=false}
-  if(!ok)return;const P=cronPlan(lid);if(!P||P.some(q=>q.monto<=0)){setErr('vq-n','Son demasiadas cuotas para el monto: cámbialas con el botón «Cambiar».');return}
+  if(D.mod==='Financiado'&&D.n>1&&mcFalta(D.l)){setErr('vq-mc','Falta el monto de cuota: agrégalo con el botón «Cambiar».');ok=false}
+  if(!ok)return;const P=cronPlan(lid);if(!P||P.some(q=>q.monto<=0)){setErr('vq-mc',D.n>1?`Con ${D.n-1} cuotas de ${money2(D.l.monto_cuota)} se pasa del monto a financiar (${money2(D.fin)}): cambia el monto de cuota con el botón «Cambiar».`:'Revisa el monto a financiar.');return}
   const btn=f.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='Guardando…';
   const u=await sb.from('vb_lotes').update({modalidad:D.mod,n_cuotas:D.mod==='Contado'?null:D.n,separacion:D.sep,inicial:D.ini,dia_pago:D.mod==='Contado'?null:D.d}).eq('id',lid).select().single();
   if(u.error){btn.disabled=false;btn.textContent='Generar cronograma';toast(u.error.code==='42703'||u.error.code==='PGRST204'?'Falta ejecutar el SQL vb_009 en Supabase.':dbErr(u.error));return}
@@ -1750,6 +1778,7 @@ document.addEventListener('input',ev=>{
   if(k==='vfq'){V.fq=t.value;V.page=1;render();return}
   if(k==='vcq'){V.cq=t.value;render();return}
   if(k==='vbf'&&t.type!=='date'&&t.tagName!=='SELECT'){V.bf[t.dataset.k]=t.value.trim();V.bpage=1;render();return}
+  if(t.id==='vm-n'||t.id==='vm-mc'){modLotSync();const e=$('#e-'+t.id);if(e)e.textContent='';return}
   const f=t.closest&&t.closest('#mf');if(!f||!/^v/.test(f.dataset.kind||''))return;
   if(t.id==='v-doc'){t.value=t.value.replace(/\D/g,'');cliSync()}
   if(t.id==='v-tel'||t.id==='v-cdni'||t.id==='vx-ruc'||t.id==='vx-tel')t.value=t.value.replace(/\D/g,'');
