@@ -1242,9 +1242,11 @@ function vCobranza(){
   const prog=x=>`<div class="track" role="img" aria-label="${x.pct.toFixed(0)}% pagado" style="min-width:70px"><div class="fill" style="width:${x.pct}%"></div></div><span class="small">${x.pct.toFixed(1)}%</span>`;
   let body;
   if(V.cv==='cron'){
-    const one=R.length===1;
+    /* solo lotes con cronograma o financiados (los que pueden tenerlo); los demás siguen en «Por cliente» y «Por lote» */
+    const RC=R.filter(x=>x.l.modalidad==='Financiado'||V.cuo.some(q=>q.lote_id===x.l.id)),nf=R.length-RC.length,one=RC.length===1;
     body=`<div class="toolbar" style="margin-top:8px"><div class="grp"><button class="btn" data-act="v-cexp">▾ Expandir todos</button><button class="btn" data-act="v-ccol">▸ Ocultar todos</button></div><span class="hint">Toca un lote para ver u ocultar su cronograma.</span></div>`+
-     R.map(x=>cobCard(x,one||V.copen.has(x.l.id))).join('');
+     (RC.length?RC.map(x=>cobCard(x,one||V.copen.has(x.l.id))).join(''):'<div class="empty"><b>No hay lotes financiados</b><span>Los lotes al contado o sin modalidad no llevan cronograma.</span></div>')+
+     (nf?`<p class="hint" style="margin:8px 0 0">${nf} lote${nf>1?'s':''} al contado o sin modalidad no se muestra${nf>1?'n':''} aquí: están en «Por cliente» y «Por lote».</p>`:'');
   }else if(V.cv==='cliente'){
     const g={};R.forEach(x=>{const k=x.l.cliente_id;const o=g[k]=g[k]||{c:x.c,n:0,p:0,g:0,s:0,v:0};o.n++;o.p+=Number(x.l.precio);o.g+=x.pag;o.s+=x.saldo;o.v+=x.venc.length});
     const rows=Object.values(g).sort((a,b)=>b.s-a.s).map(o=>`<tr><td class="wrap"><b>${esc(o.c.nombres||'')}</b><span class="small mono">${esc(o.c.num_doc||'')}</span></td><td class="n">${o.n}</td><td class="n">${money2(o.p)}</td><td class="n">${money2(o.g)}</td><td class="n"><b>${money2(o.s)}</b></td><td>${o.v?`<span class="pill c">${o.v} vencida${o.v>1?'s':''}</span>`:'<span class="pill ok">Al día</span>'}</td><td class="act"><button class="btn sm" data-act="v-ver-cli" data-id="${o.c.id}">Ver ficha</button></td></tr>`).join('');
