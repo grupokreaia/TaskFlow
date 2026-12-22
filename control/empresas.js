@@ -9,7 +9,7 @@
 (function(){
 'use strict';
 const C=window.CTL;if(!C||!C.Store)return;
-const {S,Store,$,esc,fld,openModal,closeModal,setErr,clearErrs,gv,toast,render,validDoc,cmpTxt,UBIGEO,ubOpts,ubProvs,ubDists}=C;
+const {S,Store,$,esc,fld,prBox,openModal,closeModal,setErr,clearErrs,gv,toast,render,validDoc,cmpTxt,UBIGEO,ubOpts,ubProvs,ubDists}=C;
 /* departamento, provincia y distrito: obligatorios; las empresas registradas antes se marcan en rojo */
 const ubFalta=e=>!(e.departamento&&e.provincia&&e.distrito);
 const ubTag=e=>ubFalta(e)?' <span class="pill c" title="Complétalo con «Editar»">Falta: departamento, provincia y distrito</span>':'';
@@ -70,7 +70,7 @@ function view(){
   if(E.err)return head+`<div class="note warn">${esc(E.err)}</div>`;
   if(!E.list.length)return head+`<div class="empty"><b>Aún no hay empresas</b><span>Registra la primera. Será la empresa principal y se usará por defecto en los demás apartados.</span><div class="actions" style="justify-content:center"><button class="btn primary" data-act="em-new">Nueva empresa</button></div></div>`;
   const rows=E.list.slice().sort((a,b)=>(b.principal?1:0)-(a.principal?1:0)||cmpTxt(a.nombre,b.nombre)).map(e=>`<tr>
-    <td class="wrap"><b>${esc(e.nombre)}</b>${e.principal?' <span class="pill ok">Principal</span>':''}</td><td class="mono">${esc(e.ruc)}</td>
+    <td class="wrap"><b>${esc(e.nombre)}</b>${e.principal?' <span class="pill ok">Principal</span>':''}${e.prueba?' <span class="pill m">Prueba</span>':''}</td><td class="mono">${esc(e.ruc)}</td>
     <td class="wrap">${esc(e.direccion)}${e.distrito?`<div class="small">${esc(e.distrito)} · ${esc(e.provincia)} · ${esc(e.departamento)}</div>`:''}${ubTag(e)}</td><td class="mono">${esc(e.telefono)}</td><td>${esc(e.correo)}</td>
     <td>${e.activa===false?'<span class="pill b">Inactiva</span>':'<span class="pill ok">Activa</span>'}</td>
     <td class="act"><button class="btn sm" data-act="em-edit" data-id="${e.id}">Editar</button></td></tr>`).join('');
@@ -91,6 +91,7 @@ function openEmp(id){
    fld('em-tel',req('Teléfono'),`<input id="em-tel" type="tel" inputmode="numeric" maxlength="9" value="${esc(e.telefono||'')}" autocomplete="off">`,'Solo números, de 7 a 9 dígitos.')+
    fld('em-mail',req('Correo'),`<input id="em-mail" type="email" inputmode="email" value="${esc(e.correo||'')}" autocomplete="off">`)+
    fld('em-pri',req('¿Es la empresa principal?'),`<select id="em-pri"><option value="si" ${e.principal?'selected':''}>Sí</option><option value="no" ${!e.principal?'selected':''}>No</option></select>`,'La principal se propone por defecto en los demás apartados. Solo hay una.')+
+   (isAdmin()?prBox('em',e.prueba,e.pruebaVer,'Empresa de prueba','las boletas de sus proyectos no se envían a SUNAT y no entran en totales ni reportes'):'')+
    (id?fld('em-act',req('Estado'),`<select id="em-act"><option value="1" ${e.activa!==false?'selected':''}>Activa</option><option value="0" ${e.activa===false?'selected':''}>Inactiva</option></select>`,'Una empresa inactiva ya no se ofrece en los demás apartados.'):'');
   const del=id&&isAdmin()?`<button type="button" class="btn danger" data-act="em-del" data-id="${id}">Eliminar</button>`:'';
   openModal(id?'Editar empresa':'Nueva empresa',`<p class="hint full" style="grid-column:1/-1;margin:0">Todos los campos son obligatorios.</p>`+body,
@@ -118,7 +119,7 @@ async function saveEmp(){
   const key=id||('emp-'+ruc);
   try{
     if(pri)for(const o of E.list.filter(x=>x.principal&&x.id!==key))await Store.update(COL,o.id,{principal:false});
-    await Store.set(COL,key,{ruc,nombre:nom,direccion:dir,departamento:dep,provincia:prov,distrito:dist,telefono:tel,correo:mail,principal:pri||(!E.list.some(x=>x.principal&&x.id!==key)&&act),activa:act,actualizado:new Date().toISOString()});
+    await Store.set(COL,key,{ruc,nombre:nom,direccion:dir,departamento:dep,provincia:prov,distrito:dist,telefono:tel,correo:mail,principal:pri||(!E.list.some(x=>x.principal&&x.id!==key)&&act),activa:act,prueba:$('#em-prueba')?$('#em-prueba').checked:!!(id&&get(id).prueba),pruebaVer:$('#em-prueba')?$('#em-prueba').checked&&$('#em-pver').checked:!!(id&&get(id).pruebaVer),actualizado:new Date().toISOString()});
   }catch(e){btn.disabled=false;btn.textContent='Guardar';toast('No se pudo guardar. Intenta de nuevo.');return}
   propagar(get(key));
   closeModal();toast(id?'Empresa actualizada':'Empresa agregada');render();

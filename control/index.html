@@ -595,7 +595,7 @@ const adqTxt=p=>p.fechaAdq?fdate(p.fechaAdq):(p.anioAdq?String(p.anioAdq):'');
 function compute(){
   const cfg=S.cfg,yrs=years();
   /* los proyectos marcados «de prueba» no entran en reportes ni cálculos */
-  const PR=S.proyectos.filter(p=>!p.prueba),PRID=new Set(PR.map(p=>p.id)),ESC=S.escrituras.filter(e=>!e.proyectoId||PRID.has(e.proyectoId));
+  const PR=S.proyectos.filter(p=>!projPrueba(p)),PRID=new Set(PR.map(p=>p.id)),ESC=S.escrituras.filter(e=>!e.proyectoId||PRID.has(e.proyectoId));
   const projById={};S.proyectos.forEach(p=>projById[p.id]=p);
   const pName=id=>projById[id]?projById[id].nombre:'(proyecto eliminado)';
   const esc=ESC.map(e=>{const l=parseLotes(e.lotes);const imp=num(e.importe)||0;return {...e,_l:l,_n:l.length,_imp:imp,_pl:l.length?imp/l.length:null}});
@@ -636,7 +636,7 @@ function compute(){
 }
 
 function buildAlerts(C){
-  const PR=S.proyectos.filter(p=>!p.prueba),PRID=new Set(PR.map(p=>p.id)),ESC=S.escrituras.filter(e=>!e.proyectoId||PRID.has(e.proyectoId));
+  const PR=S.proyectos.filter(p=>!projPrueba(p)),PRID=new Set(PR.map(p=>p.id)),ESC=S.escrituras.filter(e=>!e.proyectoId||PRID.has(e.proyectoId));
   const A=[],cfg=S.cfg,py=periodYear();
   const add=(sev,t,d,go)=>A.push({sev,t,d,go});
   S.proyectos.forEach(p=>{if(!p.empresaId)add('a',p.nombre+': falta asociarlo a una empresa','Edita el proyecto y elige a qué empresa pertenece.',{edit:{k:'p',id:p.id}})});
@@ -2733,6 +2733,12 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('.qhelp');
   if(qPT==='touch'||qPT==='pen'){const was=document.getElementById('qpop');if(was&&was._for===b)closeQHelp();else qHelp(b)}
 });
 window.addEventListener('scroll',closeQHelp,true);
+/* proyecto de prueba, o de una empresa marcada de prueba: fuera de reportes y cálculos */
+const projPrueba=p=>!!(p&&(p.prueba||(p.empresaId&&window.EMP&&(EMP.get(p.empresaId)||{}).prueba)));
+/* casillas «de prueba» + «mostrar sus registros» (proyectos, empresas y clientes; solo administrador) */
+function prBox(p,on,ver,lbl,txt){return `<div class="fld full"><label class="checks" style="gap:8px"><input type="checkbox" id="${p}-prueba" data-prbox="${p}" ${on?'checked':''} style="width:auto"><span><b>${lbl}</b> · ${txt||'sus boletas no se envían a SUNAT y no entran en totales ni reportes'}</span></label>
+ <label class="checks" id="${p}-pver-box" style="gap:8px;margin:6px 0 0 26px;${on?'':'display:none'}"><input type="checkbox" id="${p}-pver" ${ver?'checked':''} style="width:auto"><span>Mostrar sus registros (boletas, cobranza y cronogramas) en Ventas y boletas, marcados «Prueba»</span></label></div>`}
+document.addEventListener('change',ev=>{const t=ev.target,k=t&&t.dataset&&t.dataset.prbox;if(!k)return;const b=document.getElementById(k+'-pver-box');if(b)b.style.display=t.checked?'':'none'});
 function fld(id,label,inner,hint,full,help){help=help||HELPD[String(label).replace(/<[^>]*>/g,'').trim()];return `<div class="fld ${full?'full':''}">${help?`<div class="lbrow"><label for="${id}">${label}</label>${qBtn(label,help)}</div>`:`<label for="${id}">${label}</label>`}${inner}${hint?`<div class="hint">${hint}</div>`:''}<div class="err" id="e-${id}" role="alert"></div></div>`}
 function openModal(title,body,footR,footL=''){
   $('#modal').innerHTML=`<div class="overlay" id="ov"><form class="modal" id="mf" role="dialog" aria-modal="true" aria-label="${esc(title)}" novalidate>
@@ -2955,7 +2961,7 @@ function openProyecto(id){
    `<div class="fld full"><label class="checks" style="gap:8px"><input type="checkbox" id="p-reg" ${p.pendienteRegistro?'checked':''} style="width:auto"><span>Hay escrituras firmadas que aún no están inscritas en Registros Públicos</span></label></div>`+
    fld('p-obs','Observaciones del proyecto',`<textarea id="p-obs">${esc(p.obs||'')}</textarea>`,'',true)+
    fld('p-obsLotes','Observación del cuadro de lotes',`<textarea id="p-obsLotes">${esc(p.obsLotes||'')}</textarea>`,'',true)+
-   (S.t.who&&S.t.who.admin?`<div class="fld full"><label class="checks" style="gap:8px"><input type="checkbox" id="p-prueba" ${p.prueba?'checked':''} style="width:auto"><span><b>Proyecto de prueba</b> · no se usa en reportes ni cálculos (solo lo ve el administrador)</span></label></div>`:'');
+   (S.t.who&&S.t.who.admin?prBox('p',p.prueba,p.pruebaVer,'Proyecto de prueba','no se usa en reportes ni cálculos, sus boletas no se envían a SUNAT (solo lo ve el administrador)'):'');
   openModal(id?'Editar proyecto':'Nuevo proyecto',body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`,delButtons('p',id));
   $('#mf').dataset.kind='p';$('#mf').dataset.id=id||'';
   updateLotesSt();
@@ -2986,7 +2992,7 @@ function saveProyecto(){
   const prev=id?S.C.projById[id]:{ventasAnio:{},sinDesglose:0,orden:S.proyectos.length+1};
   const data={...prev,nombre,tipos,tipoOtro:tipos.includes('Otros')?gv('p-tipoOtro'):'',fechaAdq:fecha,anioAdq:anio,importe:imp,moneda:gv('p-moneda'),monedaConfirmada:$('#p-mc').checked,
     modalidad:mod,modalidadDetalle:mod==='otro'?gv('p-modalidadDetalle'):'',departamento:gv('p-departamento'),provincia:gv('p-provincia'),distrito:gv('p-distrito'),referencia:gv('p-referencia'),
-    lotesTotal:lot?tot:(tot==null?0:tot),anioInicio:num(gv('p-anioInicio'))||anio,pendienteRegistro:$('#p-reg').checked,lotesDetalle:(S.pLotes||[]).map(x=>({t:x.t,z:x.z,l:x.l})),obs:gv('p-obs'),obsLotes:gv('p-obsLotes'),prueba:$('#p-prueba')?$('#p-prueba').checked:!!(prev&&prev.prueba),empresaId:em.empresaId};
+    lotesTotal:lot?tot:(tot==null?0:tot),anioInicio:num(gv('p-anioInicio'))||anio,pendienteRegistro:$('#p-reg').checked,lotesDetalle:(S.pLotes||[]).map(x=>({t:x.t,z:x.z,l:x.l})),obs:gv('p-obs'),obsLotes:gv('p-obsLotes'),prueba:$('#p-prueba')?$('#p-prueba').checked:!!(prev&&prev.prueba),pruebaVer:$('#p-prueba')?$('#p-prueba').checked&&$('#p-pver').checked:!!(prev&&prev.pruebaVer),empresaId:em.empresaId};
   delete data.id;
   persist(()=>Store.set(COLS.proyectos,id||newId('p_'),data),id?'Proyecto actualizado':'Proyecto agregado');
 }
@@ -3163,7 +3169,7 @@ async function exportXlsx(){
   put(sh,r,2,'LISTA DE PROYECTOS',{font:{sz:14,i:true,u:true},al:{h:'left',v:'center'}});sh.heights[r]=18.75;r++;
   put(sh,r,2,'-Cuadro Excel, que contenga la siguiente información: Nombre del Proyecto, tipo del Proyecto, fecha de adquisición, importe de la compra, modalidad de la compra, y alguna observación adicional que tenga conveniente indicarnos.',txt);sh.heights[r]=18.75;r+=2;
   ['ITEM','NOMBRE DEL PROYECTO','TIPO DE PROYECTO','FECHA DE ADQUISICIÓN','IMPORTE DE LA COMPRA','MODALIDAD DE COMPRA','OBSERVACIONES'].forEach((h,i)=>put(sh,r,2+i,h,hdr));sh.heights[r]=18.75;r++;
-  const plist=S.proyectos.filter(p=>!p.prueba).sort((a,b)=>(num(a.orden)||99)-(num(b.orden)||99)||cmpTxt(a.nombre,b.nombre));
+  const plist=S.proyectos.filter(p=>!projPrueba(p)).sort((a,b)=>(num(a.orden)||99)-(num(b.orden)||99)||cmpTxt(a.nombre,b.nombre));
   plist.forEach((p,i)=>{
     const usd=p.moneda==='USD';
     put(sh,r,2,i+1,base);put(sh,r,3,p.nombre,base);put(sh,r,4,tipoTxt(p),base);
@@ -3599,7 +3605,7 @@ document.addEventListener('wheel',ev=>{const t=document.activeElement;if(t&&t.ta
 window.addEventListener('hashchange',()=>{readHash();render()});
 
 /* ---------- puente para módulos en archivos aparte (ventas.js) ---------- */
-window.CTL={S,sb,Store,$,esc,num,nf,money,fdate,hoy,cmpTxt,fld,openModal,closeModal,setErr,clearErrs,gv,toast,render,setRoute,UBIGEO,ubOpts,ubProvs,ubDists,validDoc,DL,saveBook,newSheet,put,merge,dv,lkey,zLbl,ldet,zonaTipo,parseLotes};
+window.CTL={S,sb,Store,$,esc,num,nf,money,fdate,hoy,cmpTxt,fld,prBox,openModal,closeModal,setErr,clearErrs,gv,toast,render,setRoute,UBIGEO,ubOpts,ubProvs,ubDists,validDoc,DL,saveBook,newSheet,put,merge,dv,lkey,zLbl,ldet,zonaTipo,parseLotes};
 
 /* ---------- arranque ---------- */
 function mark(k){S.ready[k]=true;render()}
