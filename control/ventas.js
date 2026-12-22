@@ -489,11 +489,11 @@ function vProyectos(){
   const ps=S.proyectos.slice().sort((a,b)=>cmpTxt(a.nombre,b.nombre));
   if(!V.pid||!ps.some(p=>p.id===V.pid))V.pid=(ps.find(p=>ldet(p).length)||ps[0]).id;
   const rows=ps.map(p=>{const vp=vpOf(p.id),L=lotesDe(p.id),c={Disponible:0,Separado:0,Vendido:0};let sin=0;L.forEach(x=>x.v?c[x.v.estado]++:sin++);
-    return `<tr><td class="wrap"><b>${esc(p.nombre)}</b>${vp?`<span class="small">${esc(vp.descripcion)}</span>`:''}</td><td class="mono">${vp?esc(vp.codigo):''}</td><td>${vp?esc(vp.local):''}</td>
+    return `<tr><td class="wrap"><b>${esc(p.nombre)}</b>${vp?`<span class="small">${esc(vp.descripcion)}</span>`:''}</td><td class="mono">${vp?esc(vp.codigo):''}${vp?(vp.serie?`<span class="small">Serie ${esc(vp.serie)} · última ${vp.ultimo_correlativo||0}</span>`:' <span class="pill c" title="Complétala con «Editar»">Falta: serie</span>'):''}</td><td>${vp?esc(vp.local):''}</td>
      <td class="n">${L.length}</td><td class="n">${c.Disponible}</td><td class="n">${c.Separado}</td><td class="n">${c.Vendido}</td><td class="n">${sin?`<span class="pill m">${sin}</span>`:'0'}</td>
      <td>${!vp?'<span class="pill m">Falta configurar</span>':vp.activo?'<span class="pill ok">Activo</span>':'<span class="pill b">Inactivo</span>'}</td>
      <td class="act"><button class="btn sm" data-act="v-cfg-proy" data-id="${p.id}">${vp?'Editar':'Configurar'}</button><button class="btn sm" data-act="v-sel-proy" data-id="${p.id}">Ver lotes</button></td></tr>`}).join('');
-  const tbl=`<div class="card"><h2>Proyectos</h2><p class="hint" style="margin:0 0 8px">El código, el local y la descripción salen en la boleta. Para emitir boletas, el proyecto debe estar configurado y activo.</p><div class="scroll"><table><thead><tr><th>Proyecto</th><th>Código</th><th>Local</th><th class="n">Lotes</th><th class="n">Disponibles</th><th class="n">Separados</th><th class="n">Vendidos</th><th class="n">Sin datos</th><th>Estado</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  const tbl=`<div class="card"><h2>Proyectos</h2><p class="hint" style="margin:0 0 8px">El código, el local y la descripción salen en la boleta. Cada proyecto emite con su propia serie y numeración. Para emitir boletas, el proyecto debe estar configurado y activo.</p><div class="scroll"><table><thead><tr><th>Proyecto</th><th>Código</th><th>Local</th><th class="n">Lotes</th><th class="n">Disponibles</th><th class="n">Separados</th><th class="n">Vendidos</th><th class="n">Sin datos</th><th>Estado</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   return tbl+vLotes(V.pid);
 }
 function vLotes(pid){
@@ -518,29 +518,42 @@ function openProy(pid){
   const body=`<div class="fld full"><label>Proyecto (viene de Proyectos y lotes)</label><div><b>${esc(p.nombre)}</b></div></div>`+
    fld('vp-cod',req('Código del producto'),`<input id="vp-cod" maxlength="10" value="${esc(vp.codigo||'')}" autocomplete="off" style="text-transform:uppercase">`,'Como en Defontana, por ejemplo LTY001. Sale en la columna Código de la boleta.')+
    fld('vp-loc',req('Local'),`<select id="vp-loc">${lo}</select>`)+
+   (()=>{const usada=vp.serie&&V.bol.some(b=>b.serie===vp.serie&&b.proyecto_id===pid&&!b.externa);
+     return fld('vp-serie',req('Serie de boletas')+(vpOf(pid)&&!vp.serie?' <span class="pill c">Falta</span>':''),`<input id="vp-serie" maxlength="4" value="${esc(vp.serie||'')}" autocomplete="off" style="text-transform:uppercase" ${usada?'readonly':''}>`,
+       usada?'Ya emitió boletas con esta serie: no se cambia. Última: '+(vp.ultimo_correlativo||0)+'.':'B y 3 letras o números (ejemplo B002), una distinta por proyecto. No uses la B001 de Defontana. Si la serie ya tiene boletas, sigue desde la última.')})()+
    fld('vp-des',req('Descripción en la boleta'),`<input id="vp-des" maxlength="120" value="${esc(vp.descripcion||'')}" autocomplete="off" style="text-transform:uppercase">`,'Sale en el detalle de la boleta.',true)+
    fld('vp-act',req('Estado'),`<select id="vp-act"><option value="1" ${vp.activo?'selected':''}>Activo</option><option value="0" ${!vp.activo?'selected':''}>Inactivo</option></select>`,'Solo los proyectos activos aparecen al emitir boletas.');
   openModal(vpOf(pid)?'Editar datos de venta':'Configurar proyecto para la venta',body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`);
   const f=$('#mf');f.dataset.kind='vp';f.dataset.id=pid;
 }
+/* una serie pertenece a un solo proyecto (también si otro proyecto ya tiene boletas con ella) */
+function serieOcupada(serie,pid){
+  const o=V.proy.find(x=>x.proyecto_id!==pid&&x.serie===serie);if(o)return 'La serie '+serie+' ya pertenece al proyecto '+projName(o.proyecto_id)+'. Usa otra.';
+  const b=V.bol.find(x=>x.serie===serie&&x.proyecto_id!==pid);if(b)return 'La serie '+serie+' ya tiene boletas del proyecto '+projName(b.proyecto_id)+'. Usa otra.';
+  return ''}
 async function saveProy(){
   clearErrs();let ok=true;const f=$('#mf'),pid=f.dataset.id;
   const cod=U(gv('vp-cod')),loc=gv('vp-loc'),des=U(gv('vp-des'));
   if(!cod){setErr('vp-cod','Escribe el código del producto.');ok=false}else if(!/^[A-Z0-9]{3,10}$/.test(cod)){setErr('vp-cod','Usa de 3 a 10 letras o números, sin espacios (ejemplo: LTY001).');ok=false}
   else if(V.proy.some(x=>x.proyecto_id!==pid&&x.codigo===cod)){setErr('vp-cod','Ese código ya lo usa otro proyecto.');ok=false}
   if(!loc){setErr('vp-loc','Elige el local.');ok=false}
+  const serie=U(gv('vp-serie'));
+  if(!serie){setErr('vp-serie','Escribe la serie de boletas del proyecto.');ok=false}
+  else if(!/^B[A-Z0-9]{3}$/.test(serie)){setErr('vp-serie','La serie es B y 3 letras o números (ejemplo B002).');ok=false}
+  else if(serie==='B001'){setErr('vp-serie','B001 es la serie de Defontana. Usa otra (ejemplo B002).');ok=false}
+  else if(serieOcupada(serie,pid)){setErr('vp-serie',serieOcupada(serie,pid));ok=false}
   if(des.length<10){setErr('vp-des','Escribe la descripción que saldrá en la boleta.');ok=false}
   if(!ok)return;
-  const data={proyecto_id:pid,codigo:cod,local:loc,descripcion:des,activo:gv('vp-act')==='1'};
-  const r=await busy(f,()=>sb.from('vb_proyectos').upsert(data).select().single());if(!r)return;
+  const data={proyecto_id:pid,codigo:cod,local:loc,descripcion:des,serie,activo:gv('vp-act')==='1'};
+  const r=await busy(f,()=>sb.from('vb_proyectos').upsert(data).select().single(),'vb_017');if(!r)return;
   const k=V.proy.findIndex(x=>x.proyecto_id===pid);if(k>=0)V.proy[k]=r;else V.proy.push(r);
   V.pid=pid;closeModal();toast('Proyecto guardado');render();
 }
 /* guarda con el botón bloqueado; devuelve los datos o null */
-async function busy(f,fn){
+async function busy(f,fn,sql){
   const btn=f.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='Guardando…';
   const r=await fn();
-  if(r.error){btn.disabled=false;btn.textContent='Guardar';const m=r.error.code==='23505'?'Ya existe un registro con esos datos.':dbErr(r.error);toast(m);return null}
+  if(r.error){btn.disabled=false;btn.textContent='Guardar';const m=r.error.code==='23505'?'Ya existe un registro con esos datos.':sql&&(r.error.code==='PGRST204'||r.error.code==='42703')?'Falta ejecutar en Supabase el SQL '+sql+'.':dbErr(r.error);toast(m);return null}
   return r.data;
 }
 const cliOpt=c=>c.num_doc+' · '+c.nombres;
@@ -654,7 +667,7 @@ function bolFilter(){
 function openEmp(){
   if(!isAdmin())return;const e=V.emp||{serie:'B002',afectacion:'Inafecto'};const usada=V.bol.some(b=>b.serie===e.serie);
   const body=(window.EMP?EMP.field('vx',{ruc:e.ruc}):'')+`<div class="full" id="vx-det" style="grid-column:1/-1">${empDet()}</div>`+
-   fld('vx-serie',req('Serie de boletas'),`<input id="vx-serie" maxlength="4" value="${esc(e.serie||'')}" style="text-transform:uppercase" ${usada?'readonly':''}>`,usada?'Ya hay boletas con esta serie: no se cambia.':'B y 3 letras o números (ejemplo B002). Distinta de la B001 de Defontana.')+
+   fld('vx-serie',req('Serie de boletas'),`<input id="vx-serie" maxlength="4" value="${esc(e.serie||'')}" style="text-transform:uppercase" ${usada?'readonly':''}>`,(usada?'Ya hay boletas con esta serie: no se cambia. ':'')+'Serie general anterior. Las boletas nuevas usan la serie de cada proyecto (en sus datos de venta).')+
    fld('vx-af',req('Tipo de afectación'),`<select id="vx-af">${['Inafecto','Exonerado'].map(a=>`<option ${e.afectacion===a?'selected':''}>${a}</option>`).join('')}</select>`,'Confirmar con el contador. En Defontana se usaba Inafecto.')+
    fld('vx-env',req('Envío a SUNAT'),`<select id="vx-env"><option value="pruebas" ${e.entorno!=='produccion'?'selected':''}>Pruebas (SUNAT beta, no tiene valor legal)</option><option value="produccion" ${e.entorno==='produccion'?'selected':''}>Producción (valor legal)</option></select>`,'Pasa a Producción solo cuando las pruebas salgan bien y el certificado real esté instalado. Las boletas enviadas en pruebas se reenvían solas a producción.',true);
   openModal('Datos de la empresa',body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`);
@@ -891,6 +904,7 @@ function emitCheck(){
   if(!t){setErr('ve-tipo','Elige el tipo de boleta.');ok=false}
   if(!d.cli||!c){setErr('ve-cli','Elige el cliente de la lista.');ok=false}else if(!c.activo){setErr('ve-cli','El cliente está inactivo.');ok=false}
   if(!d.pid){setErr('ve-proy','Elige el proyecto.');ok=false}
+  else{const vp=vpOf(d.pid);if(vp&&!vp.serie){setErr('ve-proy','Este proyecto no tiene serie de boletas: asígnala en Proyectos y lotes › Editar datos de venta.');ok=false}}
   if(!d.lot){setErr('ve-lot','Elige el lote.');ok=false}
   if(!(m>0)){setErr('ve-monto',t==='Gratuito'||t==='Contado'?'El lote no tiene saldo pendiente.':'Escribe un monto mayor que 0.');ok=false}else if(Math.round(m*100)!==Math.round(m*100*1e6)/1e6){setErr('ve-monto','Usa como máximo dos decimales.');ok=false}
   else{const l=V.lot.find(x=>x.id===d.lot);if(l&&m>Number(l.precio)-abonado(l.id)+0.001){setErr('ve-monto','El monto supera el saldo del lote ('+money2(Math.max(0,l.precio-abonado(l.id)))+').');ok=false}}
@@ -942,7 +956,7 @@ function siCheck(p,l,t,n){
 /* arma la boleta tal como saldrá (sin número: se asigna al emitir) */
 function draftBoleta(d){
   const c=cliBy(d.cli),l=V.lot.find(x=>x.id===d.lot),p=vpOf(d.pid),e=V.emp,u=S.t&&S.t.who;
-  return applyOv({serie:e.serie,correlativo:null,fecha_emision:d.fem,cli_tipo_doc:c.tipo_doc,cli_num_doc:c.num_doc,cli_nombre:c.nombres,cli_direccion:c.direccion,cli_distrito:c.distrito,cli_provincia:c.provincia,cli_departamento:c.departamento,
+  return applyOv({serie:(p&&p.serie)||e.serie,correlativo:null,fecha_emision:d.fem,cli_tipo_doc:c.tipo_doc,cli_num_doc:c.num_doc,cli_nombre:c.nombres,cli_direccion:c.direccion,cli_distrito:c.distrito,cli_provincia:c.provincia,cli_departamento:c.departamento,
    proyecto_id:d.pid,prod_codigo:p.codigo,prod_descripcion:p.descripcion,local:p.local,lote_texto:({Separacion:'SEPARACIÓN DE LOTE NRO ',Inicial:'CUOTA INICIAL DE LOTE NRO ',Gratuito:'TRANSFERENCIA A TÍTULO GRATUITO DE LOTE NRO '}[d.tipo]||'LOTE ')+l.numero+(l.manzana?' MZ '+l.manzana:''),
    total:d.tipo==='Gratuito'?0:num(d.monto),afectacion:e.afectacion,tipo:d.tipo,valor_ref:d.tipo==='Gratuito'?num(d.monto):null,dacion_desc:d.desc||null,
    comentario:(d.tipo==='Gratuito'?'TRANSFERENCIA A TÍTULO GRATUITO. VALOR REFERENCIAL S/ '+num(d.monto).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -1798,6 +1812,7 @@ document.addEventListener('input',ev=>{
   if(t.id==='v-doc'){t.value=t.value.replace(/\D/g,'');cliSync()}
   if(t.id==='v-tel'||t.id==='v-cdni'||t.id==='vx-ruc'||t.id==='vx-tel')t.value=t.value.replace(/\D/g,'');
   if(t.id==='ve-monto')t.dataset.auto='0';
+  if(t.id==='vp-serie'){const v=U(t.value),m=v.length===4?(v==='B001'?'B001 es la serie de Defontana. Usa otra (ejemplo B002).':serieOcupada(v,f.dataset.id)):'';const e=$('#e-vp-serie');if(e)e.textContent=m;return}
   if(t.id==='ve-pdoc'||t.id==='vr-pdoc')t.value=t.value.replace(/\D/g,'');
   if(f.dataset.kind==='ve')emitSync(t.id==='ve-cliq'?'ve-cliq':t.id==='ve-monto'?'ve-monto':'');
   if(f.dataset.kind==='vq')cronPrev();
@@ -1828,6 +1843,7 @@ document.addEventListener('change',ev=>{
   if(t.id==='v-dep'||t.id==='v-prov')cliCascade(t.id);
   if(t.id==='v-cony')cliSync();
   if(t.id==='v-proy'){const s_=$('#v-lote');s_.innerHTML=cliLotOpts(t.value);s_.disabled=!t.value}
+  if(t.id==='vp-serie')return; /* su aviso se mantiene al salir del campo */
   const e=$('#e-'+t.id);if(e&&e.textContent)e.textContent='';
 });
 
