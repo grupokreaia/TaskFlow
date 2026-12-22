@@ -9,7 +9,10 @@
 (function(){
 'use strict';
 const C=window.CTL;if(!C||!C.Store)return;
-const {S,Store,$,esc,fld,openModal,closeModal,setErr,clearErrs,gv,toast,render,validDoc,cmpTxt}=C;
+const {S,Store,$,esc,fld,prBox,openModal,closeModal,setErr,clearErrs,gv,toast,render,validDoc,cmpTxt,UBIGEO,ubOpts,ubProvs,ubDists}=C;
+/* departamento, provincia y distrito: obligatorios; las empresas registradas antes se marcan en rojo */
+const ubFalta=e=>!(e.departamento&&e.provincia&&e.distrito);
+const ubTag=e=>ubFalta(e)?' <span class="pill c" title="Complétalo con «Editar»">Falta: departamento, provincia y distrito</span>':'';
 const COL='emp_empresas';
 const E=S.emp={list:[],ready:false,err:''};
 const req=l=>l+'<span class="req" aria-hidden="true" style="color:var(--bad);margin-left:2px">*</span>';
@@ -67,8 +70,8 @@ function view(){
   if(E.err)return head+`<div class="note warn">${esc(E.err)}</div>`;
   if(!E.list.length)return head+`<div class="empty"><b>Aún no hay empresas</b><span>Registra la primera. Será la empresa principal y se usará por defecto en los demás apartados.</span><div class="actions" style="justify-content:center"><button class="btn primary" data-act="em-new">Nueva empresa</button></div></div>`;
   const rows=E.list.slice().sort((a,b)=>(b.principal?1:0)-(a.principal?1:0)||cmpTxt(a.nombre,b.nombre)).map(e=>`<tr>
-    <td class="wrap"><b>${esc(e.nombre)}</b>${e.principal?' <span class="pill ok">Principal</span>':''}</td><td class="mono">${esc(e.ruc)}</td>
-    <td class="wrap">${esc(e.direccion)}</td><td class="mono">${esc(e.telefono)}</td><td>${esc(e.correo)}</td>
+    <td class="wrap"><b>${esc(e.nombre)}</b>${e.principal?' <span class="pill ok">Principal</span>':''}${e.prueba?' <span class="pill m">Prueba</span>':''}</td><td class="mono">${esc(e.ruc)}</td>
+    <td class="wrap">${esc(e.direccion)}${e.distrito?`<div class="small">${esc(e.distrito)} · ${esc(e.provincia)} · ${esc(e.departamento)}</div>`:''}${ubTag(e)}</td><td class="mono">${esc(e.telefono)}</td><td>${esc(e.correo)}</td>
     <td>${e.activa===false?'<span class="pill b">Inactiva</span>':'<span class="pill ok">Activa</span>'}</td>
     <td class="act"><button class="btn sm" data-act="em-edit" data-id="${e.id}">Editar</button></td></tr>`).join('');
   return head+`<div class="card"><div class="scroll"><table><thead><tr><th>Nombre o razón social</th><th>RUC</th><th>Dirección fiscal</th><th>Teléfono</th><th>Correo</th><th>Estado</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
@@ -81,9 +84,14 @@ function openEmp(id){
    fld('em-ruc',req('RUC'),`<input id="em-ruc" inputmode="numeric" maxlength="11" value="${esc(e.ruc||'')}" autocomplete="off">`,'11 dígitos, como figura en SUNAT.')+
    fld('em-nom',req('Nombre o razón social'),`<input id="em-nom" value="${esc(e.nombre||'')}" autocomplete="off" style="text-transform:uppercase">`,'Como figura en la ficha RUC. Sale así en boletas y reportes.',true)+
    fld('em-dir',req('Dirección fiscal'),`<input id="em-dir" value="${esc(e.direccion||'')}" autocomplete="off" style="text-transform:uppercase">`,'Domicilio fiscal registrado en SUNAT.',true)+
+   (id&&ubFalta(e)?`<p class="full small" style="grid-column:1/-1;margin:0;color:var(--bad)"><span class="pill c">Falta</span> Esta empresa no tiene departamento, provincia ni distrito: complétalos y guarda.</p>`:'')+
+   fld('em-dep',req('Departamento'),`<select id="em-dep">${ubOpts(Object.keys(UBIGEO),e.departamento||'','Selecciona departamento')}</select>`)+
+   fld('em-prov',req('Provincia'),`<select id="em-prov" ${e.departamento?'':'disabled'}>${ubOpts(ubProvs(e.departamento||''),e.provincia||'','Selecciona provincia')}</select>`)+
+   fld('em-dist',req('Distrito'),`<select id="em-dist" ${e.provincia?'':'disabled'}>${ubOpts(ubDists(e.departamento||'',e.provincia||''),e.distrito||'','Selecciona distrito')}</select>`)+
    fld('em-tel',req('Teléfono'),`<input id="em-tel" type="tel" inputmode="numeric" maxlength="9" value="${esc(e.telefono||'')}" autocomplete="off">`,'Solo números, de 7 a 9 dígitos.')+
    fld('em-mail',req('Correo'),`<input id="em-mail" type="email" inputmode="email" value="${esc(e.correo||'')}" autocomplete="off">`)+
    fld('em-pri',req('¿Es la empresa principal?'),`<select id="em-pri"><option value="si" ${e.principal?'selected':''}>Sí</option><option value="no" ${!e.principal?'selected':''}>No</option></select>`,'La principal se propone por defecto en los demás apartados. Solo hay una.')+
+   (isAdmin()?prBox('em',e.prueba,e.pruebaVer,'Empresa de prueba','las boletas de sus proyectos no se envían a SUNAT y no entran en totales ni reportes'):'')+
    (id?fld('em-act',req('Estado'),`<select id="em-act"><option value="1" ${e.activa!==false?'selected':''}>Activa</option><option value="0" ${e.activa===false?'selected':''}>Inactiva</option></select>`,'Una empresa inactiva ya no se ofrece en los demás apartados.'):'');
   const del=id&&isAdmin()?`<button type="button" class="btn danger" data-act="em-del" data-id="${id}">Eliminar</button>`:'';
   openModal(id?'Editar empresa':'Nueva empresa',`<p class="hint full" style="grid-column:1/-1;margin:0">Todos los campos son obligatorios.</p>`+body,
@@ -97,6 +105,10 @@ async function saveEmp(){
   else{const o=porRuc(ruc);if(o&&o.id!==id){setErr('em-ruc','Ya existe una empresa con ese RUC.');ok=false}}
   if(nom.length<3){setErr('em-nom','Escribe el nombre o razón social.');ok=false}
   if(dir.length<5){setErr('em-dir','Escribe la dirección fiscal.');ok=false}
+  const dep=gv('em-dep'),prov=gv('em-prov'),dist=gv('em-dist');
+  if(!dep){setErr('em-dep','Elige el departamento.');ok=false}
+  if(!prov){setErr('em-prov','Elige la provincia.');ok=false}
+  if(!dist){setErr('em-dist','Elige el distrito.');ok=false}
   if(!RX_TEL.test(tel)){setErr('em-tel','Escribe un teléfono de 7 a 9 dígitos.');ok=false}
   if(!mail){setErr('em-mail','Escribe el correo.');ok=false}else if(!RX_MAIL.test(mail)){setErr('em-mail','Escribe un correo válido (ejemplo: nombre@gmail.com).');ok=false}
   const act=id?gv('em-act')==='1':true,pri=gv('em-pri')==='si';
@@ -107,7 +119,7 @@ async function saveEmp(){
   const key=id||('emp-'+ruc);
   try{
     if(pri)for(const o of E.list.filter(x=>x.principal&&x.id!==key))await Store.update(COL,o.id,{principal:false});
-    await Store.set(COL,key,{ruc,nombre:nom,direccion:dir,telefono:tel,correo:mail,principal:pri||(!E.list.some(x=>x.principal&&x.id!==key)&&act),activa:act,actualizado:new Date().toISOString()});
+    await Store.set(COL,key,{ruc,nombre:nom,direccion:dir,departamento:dep,provincia:prov,distrito:dist,telefono:tel,correo:mail,principal:pri||(!E.list.some(x=>x.principal&&x.id!==key)&&act),activa:act,prueba:$('#em-prueba')?$('#em-prueba').checked:!!(id&&get(id).prueba),pruebaVer:$('#em-prueba')?$('#em-prueba').checked&&$('#em-pver').checked:!!(id&&get(id).pruebaVer),actualizado:new Date().toISOString()});
   }catch(e){btn.disabled=false;btn.textContent='Guardar';toast('No se pudo guardar. Intenta de nuevo.');return}
   propagar(get(key));
   closeModal();toast(id?'Empresa actualizada':'Empresa agregada');render();
@@ -134,6 +146,14 @@ document.addEventListener('change',ev=>{
   const t=ev.target;if(!t.dataset||!t.dataset.emp)return;
   const e=get(t.value),o=document.getElementById(t.id.replace(/-empsel$/,'-empruc'));if(o)o.value=e?e.ruc:'';
   const er=document.getElementById('e-'+t.id);if(er)er.textContent='';
+});
+document.addEventListener('change',ev=>{
+  const t=ev.target,f=t.closest&&t.closest('#mf');if(!f||f.dataset.kind!=='em'||(t.id!=='em-dep'&&t.id!=='em-prov'))return;
+  const dep=gv('em-dep');
+  if(t.id==='em-dep'){$('#em-prov').innerHTML=ubOpts(ubProvs(dep),'','Selecciona provincia');$('#em-dist').innerHTML=ubOpts([],'','Selecciona distrito')}
+  else $('#em-dist').innerHTML=ubOpts(ubDists(dep,gv('em-prov')),'','Selecciona distrito');
+  $('#em-prov').disabled=!dep;$('#em-dist').disabled=!gv('em-prov');
+  ['em-dep','em-prov','em-dist'].forEach(i=>{const e=$('#e-'+i);if(e&&e.textContent&&gv(i))e.textContent=''});
 });
 document.addEventListener('input',ev=>{
   const t=ev.target,f=t.closest&&t.closest('#mf');if(!f||f.dataset.kind!=='em')return;
