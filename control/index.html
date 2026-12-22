@@ -1850,8 +1850,11 @@ function bChangeIn(t,k){
    TAREO (solo lectura): todo viene de Asistencia por RPC. Control no lee tablas att_ ni recalcula.
    ===================================================================== */
 const TCOLS={cie:'tar_cierres',pre:'tar_prestamos',ade:'tar_adelantos',fic:'tar_ficha',vars:'tar_variables',cfg:'tar_config'};
+/* sistema de salud del trabajador (aporte a cargo del empleador) */
+const TSAL=[['ESSALUD','EsSalud (régimen general)'],['EPS','EsSalud + EPS'],['AGRARIO','EsSalud agrario'],['SIS','SIS Microempresas']];
+const tSalTxt=k=>(TSAL.find(x=>x[0]===k)||[,''])[1];
 const TPENS=['ONP','PRIMA','HABITAT','PROFUTURO','INTEGRA'],TAFP=['PRIMA','HABITAT','PROFUTURO','INTEGRA'],TMOD=['FULL TIME','PART TIME'];
-const TDEF={rmv:1230,asig:10,onp:13,essalud:9,sctr:1.25,ruc:'20607732389',empresa:'',afp:{PRIMA:{ap:10,com:0,pri:1.37},HABITAT:{ap:10,com:0,pri:1.37},PROFUTURO:{ap:10,com:0,pri:1.37},INTEGRA:{ap:10,com:0,pri:1.37}}};
+const TDEF={rmv:1230,asig:10,onp:13,essalud:9,essAgr:6,epsCred:25,sisMonto:15,sctr:1.25,ruc:'20607732389',empresa:'',afp:{PRIMA:{ap:10,com:0,pri:1.37},HABITAT:{ap:10,com:0,pri:1.37},PROFUTURO:{ap:10,com:0,pri:1.37},INTEGRA:{ap:10,com:0,pri:1.37}}};
 const tSnap=()=>{const d=S.t.cie.find(x=>x.id===S.t.month);return d&&d.estado==='cerrado'&&d.snap?d.snap:null};
 const tLocalDate=iso=>{const d=new Date(iso);return isNaN(d)?'':fdate(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))};
 const tClosed=()=>!!tSnap();
@@ -2048,14 +2051,20 @@ function tNeto(q){
   if(f.pension==='ONP')ob=r2(ing*C.onp/100);
   else{const a=C.afp[f.pension]||{ap:0,com:0,pri:0};ob=r2(ing*a.ap/100);co=r2(ing*a.com/100);pr=r2(ing*a.pri/100)}
   const ap=r2(ob+co+pr),desc=r2(q.adS+q.adC+q.pre+tDescFic(v));
-  return {ing,ob,co,pr,ap,desc,neto:r2(ing-ap-desc),ess:r2(ing*C.essalud/100),sctr:r2(ing*C.sctr/100)};
+  /* salud: EsSalud % del ingreso; con EPS el mismo aporte se reparte (crédito EPS = % del aporte); agrario su %; SIS monto fijo */
+  const sal=f.salud||'ESSALUD';let ess,eps=0,stx;
+  if(sal==='SIS'){ess=r2(C.sisMonto);stx='SIS Microempresas (empleador, S/ '+nf(C.sisMonto,2)+' fijo al mes)'}
+  else if(sal==='AGRARIO'){ess=r2(ing*C.essAgr/100);stx='EsSalud agrario (empleador, '+nf(C.essAgr,2)+'%)'}
+  else if(sal==='EPS'){const tot=r2(ing*C.essalud/100);eps=r2(tot*C.epsCred/100);ess=tot;stx='EsSalud + EPS (empleador, '+nf(C.essalud,2)+'%: '+nf(r2(C.essalud*(100-C.epsCred)/100),2)+'% EsSalud + '+nf(r2(C.essalud*C.epsCred/100),2)+'% EPS)'}
+  else{ess=r2(ing*C.essalud/100);stx='EsSalud (empleador, '+nf(C.essalud,2)+'%)'}
+  return {ing,ob,co,pr,ap,desc,neto:r2(ing-ap-desc),ess,eps,stx,salFalta:!f.salud,sctr:r2(ing*C.sctr/100)};
 }
 function tNetoCard(R){
   const N=R.map(q=>({q,c:tNeto(q)})),T=k=>r2(N.reduce((a,x)=>a+(x.c?x.c[k]:0),0));
-  const rows=N.map(({q,c})=>`<tr><td class="mono">${String(q.e.n).padStart(2,'0')}</td><td class="wrap">${esc(String(q.e.name||'').toUpperCase())}</td><td>${esc(q.f.pension||'')}</td>${c?`<td class="n">${nf(c.ing,2)}</td><td class="n">${tMm(c.ob)}</td><td class="n">${tMm(c.co)}</td><td class="n">${tMm(c.pr)}</td><td class="n">${nf(c.ap,2)}</td><td class="n">${tMm(c.desc)}</td><td class="n"><b>${nf(c.neto,2)}</b></td><td class="n">${nf(c.ess,2)}</td><td class="n">${nf(c.sctr,2)}</td>`:`<td class="n"><span class="pill a" title="Falta completar la ficha (sueldo y sistema de pensiones)">Falta ficha</span></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>`}<td class="act">${detBtn('tn',q.e.id)}</td></tr>`).join('');
-  return `<div class="card"><h2>Aportes y neto a pagar</h2><div class="scroll"><table><thead><tr><th>Orden</th><th>Apellidos y nombres</th><th>Pensión</th><th class="n">Total ingresos</th><th class="n">Aporte obligatorio / ONP</th><th class="n">Comisión AFP</th><th class="n">Prima de seguro</th><th class="n">Total aportes</th><th class="n">Descuentos</th><th class="n">Neto a pagar</th><th class="n">EsSalud (empleador)</th><th class="n">SCTR (empleador)</th><th></th></tr></thead>
+  const rows=N.map(({q,c})=>`<tr><td class="mono">${String(q.e.n).padStart(2,'0')}</td><td class="wrap">${esc(String(q.e.name||'').toUpperCase())}</td><td>${esc(q.f.pension||'')}</td>${c?`<td class="n">${nf(c.ing,2)}</td><td class="n">${tMm(c.ob)}</td><td class="n">${tMm(c.co)}</td><td class="n">${tMm(c.pr)}</td><td class="n">${nf(c.ap,2)}</td><td class="n">${tMm(c.desc)}</td><td class="n"><b>${nf(c.neto,2)}</b></td><td class="n">${nf(c.ess,2)}${c.salFalta?' <span class="pill c" title="Elige el sistema de salud en la ficha. Mientras tanto se calcula como EsSalud.">Falta: salud</span>':''}</td><td class="n">${nf(c.sctr,2)}</td>`:`<td class="n"><span class="pill a" title="Falta completar la ficha (sueldo y sistema de pensiones)">Falta ficha</span></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>`}<td class="act">${detBtn('tn',q.e.id)}</td></tr>`).join('');
+  return `<div class="card"><h2>Aportes y neto a pagar</h2><div class="scroll"><table><thead><tr><th>Orden</th><th>Apellidos y nombres</th><th>Pensión</th><th class="n">Total ingresos</th><th class="n">Aporte obligatorio / ONP</th><th class="n">Comisión AFP</th><th class="n">Prima de seguro</th><th class="n">Total aportes</th><th class="n">Descuentos</th><th class="n">Neto a pagar</th><th class="n">Salud (empleador)</th><th class="n">SCTR (empleador)</th><th></th></tr></thead>
   <tbody>${rows}</tbody><tfoot><tr><td></td><td>TOTALES S/.</td><td></td><td class="n">${tMm(T('ing'))}</td><td class="n">${tMm(T('ob'))}</td><td class="n">${tMm(T('co'))}</td><td class="n">${tMm(T('pr'))}</td><td class="n">${tMm(T('ap'))}</td><td class="n">${tMm(T('desc'))}</td><td class="n">${tMm(T('neto'))}</td><td class="n">${tMm(T('ess'))}</td><td class="n">${tMm(T('sctr'))}</td><td></td></tr></tfoot></table></div>
-  <p class="hint" style="margin:8px 0 0">Total ingresos = remuneración básica + asignación familiar + bono + movilidad + bono de productividad + comisión + otros. Aportes = ONP, o AFP (aporte obligatorio + comisión + prima de seguro) sobre el total de ingresos. Neto = total ingresos − total aportes − descuentos. EsSalud y SCTR son a cargo del empleador y no se descuentan. Descuentos = adelantos de sueldo y de comisión + pago de planilla de movilidad + vacaciones + CTS + gratificación + cuota de préstamo del mes + otros. No se prorratea el sueldo por inasistencias ni por ingreso o cese en el mes.</p></div>`;
+  <p class="hint" style="margin:8px 0 0">Total ingresos = remuneración básica + asignación familiar + bono + movilidad + bono de productividad + comisión + otros. Aportes = ONP, o AFP (aporte obligatorio + comisión + prima de seguro) sobre el total de ingresos. Neto = total ingresos − total aportes − descuentos. Salud (EsSalud, EsSalud + EPS, EsSalud agrario o SIS, según la ficha) y SCTR son a cargo del empleador y no se descuentan. Descuentos = adelantos de sueldo y de comisión + pago de planilla de movilidad + vacaciones + CTS + gratificación + cuota de préstamo del mes + otros. No se prorratea el sueldo por inasistencias ni por ingreso o cese en el mes.</p></div>`;
 }
 function tPlan(M){
   if(!M.emps.length)return '<div class="empty"><b>No hay colaboradores activos en Asistencia para este mes</b></div>';
@@ -2081,6 +2090,7 @@ function openFic(uid){
    `<div class="fld"><label>Cargo u ocupación (viene de TaskFlow)</label><div>${f.cargo?esc(f.cargo):`<span class="hint">${noTF}</span>`}</div></div>`+
    fld('tf-modalidad','Modalidad',`<select id="tf-modalidad"><option value="">Elige</option>${TMOD.map(x=>`<option ${f.modalidad===x?'selected':''}>${x}</option>`).join('')}</select>`)+
    fld('tf-pension','Sistema de pensiones',`<select id="tf-pension"><option value="">Elige</option>${TPENS.map(x=>`<option ${f.pension===x?'selected':''}>${x}</option>`).join('')}</select>`)+
+   fld('tf-salud',`Sistema de salud${f.salud?'':' <span class="pill c">Falta</span>'}`,`<select id="tf-salud"><option value="">Elige</option>${TSAL.map(([k,t])=>`<option value="${k}" ${f.salud===k?'selected':''}>${t}</option>`).join('')}</select>`,'Aporte a cargo del empleador. Los porcentajes están en «Parámetros de planilla».')+
    fld('tf-ingreso','Fecha de ingreso',`<input id="tf-ingreso" type="date" value="${esc(f.ingreso||'')}">`)+
    fld('tf-cese','Fecha de cese',`<input id="tf-cese" type="date" value="${esc(f.cese||'')}">`,'Déjala vacía si sigue trabajando.')+
    `<div class="fld full"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="tf-asig" ${f.asigFam?'checked':''}> Le corresponde asignación familiar (RMV × ${nf(tCfg().asig)}%)</label></div>`+
@@ -2095,6 +2105,7 @@ function saveFic(){
   clearErrs();let ok=true;const uid=$('#mf').dataset.id,e=tEmpList().find(x=>x.id===uid),raw=tFicRaw(uid),sueldo=num(gv('tf-sueldo'));
   if(gv('tf-sueldo')&&!(sueldo>=0)){setErr('tf-sueldo','Escribe un importe válido.');ok=false}
   const ing=gv('tf-ingreso'),ces=gv('tf-cese');
+  if(!gv('tf-salud')){setErr('tf-salud','Elige el sistema de salud.');ok=false}
   if(ing&&!okIso(ing)){setErr('tf-ingreso','Fecha no válida.');ok=false}
   if(ces&&!okIso(ces)){setErr('tf-cese','Fecha no válida.');ok=false}
   if(ing&&ces&&ces<ing){setErr('tf-cese','El cese no puede ser antes del ingreso.');ok=false}
@@ -2102,13 +2113,18 @@ function saveFic(){
   ['tf-bono','tf-mov','tf-bprod','tf-com','tf-otros',...TDESC.map(x=>x[1])].forEach(id=>{const x=gv(id);if(x&&!(num(x)>=0)){setErr(id,'Escribe un importe válido (0 o más).');ok=false}});
   if(!ok)return;
   persist(()=>Promise.all([
-    Store.set(TCOLS.fic,uid,{userId:uid,name:e?e.name:'',dni:raw.dni||'',cargo:raw.cargo||'',sueldo:sueldo||0,modalidad:gv('tf-modalidad'),pension:gv('tf-pension'),ingreso:ing,cese:ces,asigFam:$('#tf-asig').checked}),
+    Store.set(TCOLS.fic,uid,{userId:uid,name:e?e.name:'',dni:raw.dni||'',cargo:raw.cargo||'',sueldo:sueldo||0,modalidad:gv('tf-modalidad'),pension:gv('tf-pension'),salud:gv('tf-salud'),ingreso:ing,cese:ces,asigFam:$('#tf-asig').checked}),
     Store.set(TCOLS.vars,S.t.month+'_'+uid,{userId:uid,month:S.t.month,bono:vn('tf-bono'),movilidad:vn('tf-mov'),bonoProd:vn('tf-bprod'),comision:vn('tf-com'),otros:vn('tf-otros'),...Object.fromEntries(TDESC.map(([k,id])=>[k,vn(id)]))})]),'Ficha guardada');
 }
 function openCfgT(){
   if(tLock())return;
   const C=tCfg(),n=(id,v,st='0.01')=>`<input id="${id}" type="number" min="0" step="${st}" inputmode="decimal" value="${esc(v)}">`;
-  const body=fld('tc-rmv','RMV (S/)',n('tc-rmv',C.rmv))+fld('tc-asig','Asignación familiar (% de la RMV)',n('tc-asig',C.asig))+fld('tc-onp','SNP / ONP (%)',n('tc-onp',C.onp))+fld('tc-ess','EsSalud (%)',n('tc-ess',C.essalud))+fld('tc-sctr','SCTR (%)',n('tc-sctr',C.sctr))+
+  const body=fld('tc-rmv','RMV (S/)',n('tc-rmv',C.rmv))+fld('tc-asig','Asignación familiar (% de la RMV)',n('tc-asig',C.asig))+fld('tc-onp','SNP / ONP (%)',n('tc-onp',C.onp))+fld('tc-sctr','SCTR (%)',n('tc-sctr',C.sctr))+
+   `<div class="fld full"><b>Sistemas de salud (aporte del empleador)</b><div class="hint">Cada trabajador elige el suyo en su ficha.</div></div>`+
+   fld('tc-ess','EsSalud, régimen general (%)',n('tc-ess',C.essalud),'Sobre el total de ingresos. Ley 26790: 9%.')+
+   fld('tc-eagr','EsSalud agrario (%)',n('tc-eagr',C.essAgr),'Empresas agrarias pequeñas (hasta 100 trabajadores o ventas de hasta 1,700 UIT): 6% hasta dic. 2028; las grandes, 9%.')+
+   fld('tc-epsc','Crédito EPS (% del aporte EsSalud)',n('tc-epsc',C.epsCred),'Con EPS se paga el mismo aporte de EsSalud: el 25% (2.25% del ingreso) va a la EPS y el resto a EsSalud. El costo del plan EPS va aparte.')+
+   fld('tc-sis','SIS Microempresas (S/ por trabajador al mes)',n('tc-sis',C.sisMonto),'Solo microempresas con REMYPE (régimen semicontributivo, el Estado subsidia la otra mitad).')+
    (window.EMP?EMP.field('tc',C):'')+
    TAFP.map(a=>`<div class="fld full"><b>${a}</b></div>`+fld('tc-ap-'+a,'Aporte obligatorio (%)',n('tc-ap-'+a,C.afp[a].ap))+fld('tc-co-'+a,'Comisión % sobre R.A.',n('tc-co-'+a,C.afp[a].com))+fld('tc-pr-'+a,'Prima de seguro (%)',n('tc-pr-'+a,C.afp[a].pri))).join('');
   openModal('Parámetros de planilla',body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`);
@@ -2116,11 +2132,11 @@ function openCfgT(){
 }
 function saveCfgT(){
   clearErrs();let ok=true;const g=id=>num(gv(id));
-  ['tc-rmv','tc-asig','tc-onp','tc-ess','tc-sctr',...TAFP.flatMap(a=>['tc-ap-'+a,'tc-co-'+a,'tc-pr-'+a])].forEach(id=>{const v=g(id);if(v==null||!(v>=0)){setErr(id,'Escribe un número válido.');ok=false}});
+  ['tc-rmv','tc-asig','tc-onp','tc-ess','tc-eagr','tc-epsc','tc-sis','tc-sctr',...TAFP.flatMap(a=>['tc-ap-'+a,'tc-co-'+a,'tc-pr-'+a])].forEach(id=>{const v=g(id);if(v==null||!(v>=0)){setErr(id,'Escribe un número válido.');ok=false}});
   const em=window.EMP?EMP.pick('tc'):null;if(!em)ok=false;
   if(!ok)return;
   const afp={};TAFP.forEach(a=>{afp[a]={ap:g('tc-ap-'+a),com:g('tc-co-'+a),pri:g('tc-pr-'+a)}});
-  persist(()=>Store.set(TCOLS.cfg,'planilla',{rmv:g('tc-rmv'),asig:g('tc-asig'),onp:g('tc-onp'),essalud:g('tc-ess'),sctr:g('tc-sctr'),...em,afp}),'Parámetros guardados');
+  persist(()=>Store.set(TCOLS.cfg,'planilla',{rmv:g('tc-rmv'),asig:g('tc-asig'),onp:g('tc-onp'),essalud:g('tc-ess'),essAgr:g('tc-eagr'),epsCred:g('tc-epsc'),sisMonto:g('tc-sis'),sctr:g('tc-sctr'),...em,afp}),'Parámetros guardados');
 }
 
 const tMesDif=(a,b)=>{const [y1,m1]=a.split('-').map(Number),[y2,m2]=b.split('-').map(Number);return (y2-y1)*12+(m2-m1)};
@@ -2341,7 +2357,7 @@ async function exportT(){
   const sn=newSheet('APORTES Y NETO',{});sn.cols=[7,36,12,14,14,12,12,14,12,14,14,14];
   const NH={font:{sz:11,b:true},bd:'thin',al:{h:'center',v:'center',w:true}},NB={font:{sz:11},bd:'thin',al:{h:'center'}},NM={font:{sz:11},bd:'thin',al:{h:'center'},nf:'#,##0.00'},NT={font:{sz:11,b:true},bd:'thin',al:{h:'center'},nf:'#,##0.00'};
   put(sn,1,1,'APORTES Y NETO A PAGAR - '+MESES_FULL[m-1]+' '+y,{font:{sz:12,b:true}});
-  ['ORDEN','APELLIDOS Y NOMBRES','PENSION','TOTAL INGRESOS','APORTE OBLIGATORIO / ONP','COMISION AFP','PRIMA DE SEGURO','TOTAL APORTES','DESCUENTOS','NETO A PAGAR','ESSALUD (EMPLEADOR)','SCTR (EMPLEADOR)'].forEach((t,i)=>put(sn,3,1+i,t,NH));sn.heights[3]=32;
+  ['ORDEN','APELLIDOS Y NOMBRES','PENSION','TOTAL INGRESOS','APORTE OBLIGATORIO / ONP','COMISION AFP','PRIMA DE SEGURO','TOTAL APORTES','DESCUENTOS','NETO A PAGAR','SALUD (EMPLEADOR)','SCTR (EMPLEADOR)'].forEach((t,i)=>put(sn,3,1+i,t,NH));sn.heights[3]=32;
   const tot={ing:0,ob:0,co:0,pr:0,ap:0,desc:0,neto:0,ess:0,sctr:0};
   R.forEach((q,i)=>{const r=4+i,c=tNeto(q);put(sn,r,1,q.e.n,NB);put(sn,r,2,String(q.e.name||'').toUpperCase(),NB);put(sn,r,3,q.f.pension||null,NB);
     ['ing','ob','co','pr','ap','desc','neto','ess','sctr'].forEach((k,j)=>{if(c)tot[k]+=c[k];put(sn,r,4+j,c?c[k]:null,NM)})});
@@ -2768,7 +2784,7 @@ function recMissing(k,id){
     need(hasV(m.fecha),'fecha');need(hasV(m.desc),'descripción');need((m._m||0)>0,'importe');need(hasV(m.docTipo),'comprobante');need(hasV(m.docSerie),'serie-número');need(hasV(m.tercDoc),'DNI o RUC');need(hasV(m.tercNombre),'proveedor o trabajador')}
   else if(k==='ta'){const x=tAdeList().find(r=>r.id===id);if(!x)return null;need(hasV(x.fecha),'fecha');need(hasV(x.userId),'colaborador');need((num(x.monto)||0)>0,'importe');need(hasV(x.tipo),'tipo de adelanto')}
   else if(k==='tp'){const x=tPreList().find(r=>r.id===id);if(!x)return null;need(hasV(x.fecha),'fecha');need(hasV(x.userId),'colaborador');need((num(x.monto)||0)>0,'monto');need((num(x.cuotas)||0)>0,'n.° de cuotas');need(hasV(x.primerMes),'mes de la primera cuota')}
-  else if(k==='tf'){const f=tFic(id);need(hasV(f.dni),'DNI');need((num(f.sueldo)||0)>0,'remuneración básica');need(hasV(f.cargo),'cargo u ocupación');need(hasV(f.modalidad),'modalidad');need(hasV(f.pension),'sistema de pensiones');need(hasV(f.ingreso),'fecha de ingreso')}
+  else if(k==='tf'){const f=tFic(id);need(hasV(f.dni),'DNI');need((num(f.sueldo)||0)>0,'remuneración básica');need(hasV(f.cargo),'cargo u ocupación');need(hasV(f.modalidad),'modalidad');need(hasV(f.pension),'sistema de pensiones');need(hasV(f.salud),'sistema de salud');need(hasV(f.ingreso),'fecha de ingreso')}
   else return null;
   return out;
 }
@@ -2782,13 +2798,13 @@ const DET={
   if(!c)return {t:'Aportes y neto · '+(q.e.name||''),e:['t-edit-f',id],r:[...base,['Estado','Falta completar la ficha (remuneración básica y sistema de pensiones) para calcular los aportes y el neto.']]};
   const pc=f.pension==='ONP'?'ONP '+nf(C.onp)+'%':(afp?'Aporte '+nf(afp.ap)+'% · comisión '+nf(afp.com)+'% · prima '+nf(afp.pri,2)+'%':'');
   return {t:'Aportes y neto · '+(q.e.name||''),e:['t-edit-f',id],r:[...base,['Total ingresos',m(c.ing)],['Porcentajes de pensión',esc(pc)],[f.pension==='ONP'?'Aporte ONP':'Aporte obligatorio',m(c.ob)],['Comisión AFP',m(c.co)],['Prima de seguro',m(c.pr)],['Total aportes del trabajador',m(c.ap)],
-   ['Adelantos de sueldo',m(q.adS)],['Adelantos de comisión',m(q.adC)],...TDESC.slice(0,4).map(([k,,t])=>[t,m(num(v[k]))]),['Cuota de préstamo del mes',m(q.pre)],[TDESC[4][2],m(num(v.dOtros))],['Total descuentos',m(c.desc)],['Neto a pagar','<b>'+money(c.neto,'PEN',2)+'</b>'],['EsSalud (empleador, '+nf(C.essalud)+'%)',m(c.ess)],['SCTR (empleador, '+nf(C.sctr,2)+'%)',m(c.sctr)]]}},
+   ['Adelantos de sueldo',m(q.adS)],['Adelantos de comisión',m(q.adC)],...TDESC.slice(0,4).map(([k,,t])=>[t,m(num(v[k]))]),['Cuota de préstamo del mes',m(q.pre)],[TDESC[4][2],m(num(v.dOtros))],['Total descuentos',m(c.desc)],['Neto a pagar','<b>'+money(c.neto,'PEN',2)+'</b>'],['Sistema de salud',f.salud?esc(tSalTxt(f.salud)):'<span class="pill c">Falta: sistema de salud</span> <span class="small">(se calcula como EsSalud)</span>'],[esc(c.stx),m(c.ess)],...(c.eps?[['De eso, crédito EPS (va a la EPS)',m(c.eps)]]:[]),['SCTR (empleador, '+nf(C.sctr,2)+'%)',m(c.sctr)]]}},
  tp:id=>{const x=tPreList().find(r=>r.id===id);if(!x)return null;const cr=tPreCron(x);
   return {t:'Préstamo · '+(x.name||''),e:['t-edit-p',id],r:[['Colaborador',esc(String(x.name||'').toUpperCase())],['Fecha del préstamo',fdate(x.fecha)],['Monto',money(num(x.monto)||0,'PEN',2)],['N.° de cuotas',esc(x.cuotas||'')],['Primera cuota',esc(x.primerMes?tMonthTxt(x.primerMes):'')],['Observación',esc(x.obs||'')],
    ['Cronograma',cr.map(c=>`<div class="small">Cuota ${c.n} de ${cr.length} · ${esc(tMonthTxt(c.mes))} · ${money(c.monto,'PEN',2)}${c.mes===S.t.month?' <b>(mes seleccionado)</b>':''}</div>`).join('')]]}},
  tf:id=>{const e=tEmpList().find(x=>x.id===id);if(!e)return null;const f=tFic(id),v=tVar(id),mm=x=>num(x)?money(num(x),'PEN',2):'';
   return {t:'Ficha · '+(e.name||''),e:['t-edit-f',id],r:[['Colaborador (Asistencia)',esc(String(e.name||'').toUpperCase())],['DNI',esc(f.dni||'')],['Remuneración básica',mm(f.sueldo)],['Cargo u ocupación',esc(f.cargo||'')],
-   ['Asignación familiar',f.asigFam?money(tCfg().rmv*tCfg().asig/100,'PEN',2):'No'],['Modalidad',esc(f.modalidad||'')],['Sistema de pensiones',esc(f.pension||'')],['Fecha de ingreso',fdate(f.ingreso)],['Fecha de cese',fdate(f.cese)],
+   ['Asignación familiar',f.asigFam?money(tCfg().rmv*tCfg().asig/100,'PEN',2):'No'],['Modalidad',esc(f.modalidad||'')],['Sistema de pensiones',esc(f.pension||'')],['Sistema de salud',f.salud?esc(tSalTxt(f.salud)):'<span class="pill c">Falta: sistema de salud</span>'],['Fecha de ingreso',fdate(f.ingreso)],['Fecha de cese',fdate(f.cese)],
    ['Bono ('+esc(tMonthTxt(S.t.month))+')',mm(v.bono)],['Movilidad ('+esc(tMonthTxt(S.t.month))+')',mm(v.movilidad)],['Bono de productividad ('+esc(tMonthTxt(S.t.month))+')',mm(v.bonoProd)],['Comisión ('+esc(tMonthTxt(S.t.month))+')',mm(v.comision)],['Otros ingresos ('+esc(tMonthTxt(S.t.month))+')',mm(v.otros)],...TDESC.map(([k,,t])=>[t+' ('+esc(tMonthTxt(S.t.month))+')',mm(v[k])])]}},
  ta:id=>{const x=tAdeList().find(r=>r.id===id);if(!x)return null;
   return {t:'Adelanto · '+(x.name||''),e:['t-edit-a',id],r:[['Colaborador',esc(String(x.name||'').toUpperCase())],['Fecha',fdate(x.fecha)],['Tipo',x.tipo==='COMISION'?'Adelanto de comisión':'Adelanto de sueldo'],['Importe',money(num(x.monto)||0,'PEN',2)],['Observación',esc(x.obs||'')]]}},
