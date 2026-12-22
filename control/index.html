@@ -151,6 +151,15 @@ td .small.warn{color:var(--hi);font-weight:500}
 .checks{display:flex;flex-wrap:wrap;gap:6px 16px}
 .checks label{display:flex;gap:6px;align-items:center;font-weight:400}
 .checks input{width:auto}
+/* grupos de campos plegables (se abren solos si tienen datos o un error) */
+details.fgrp{grid-column:1/-1;border:1px solid var(--line);border-radius:10px;padding:0}
+details.fgrp>summary{cursor:pointer;list-style:none;display:flex;gap:4px 8px;align-items:center;flex-wrap:wrap;padding:10px 12px;font-weight:600}
+details.fgrp>summary::-webkit-details-marker{display:none}
+details.fgrp>summary::before{content:'▸';color:var(--ink2);margin-right:2px}
+details.fgrp[open]>summary::before{content:'▾'}
+details.fgrp>summary .small{font-weight:400;margin-left:auto}
+details.fgrp>.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;padding:0 12px 12px}
+@media (max-width:560px){details.fgrp>.fgrid{grid-template-columns:1fr}}
 .preview{grid-column:1/-1;background:var(--surface2);border-radius:8px;padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:4px}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
 .chip{font-family:var(--mono);font-size:12px;background:var(--accent-soft);color:var(--ink);padding:1px 7px;border-radius:6px}
@@ -2093,11 +2102,12 @@ function openFic(uid){
    fld('tf-salud',`Sistema de salud${f.salud?'':' <span class="pill c">Falta</span>'}`,`<select id="tf-salud"><option value="">Elige</option>${TSAL.map(([k,t])=>`<option value="${k}" ${(f.salud||'ESSALUD')===k?'selected':''}>${t}</option>`).join('')}</select>`,'Aporte a cargo del empleador. Los porcentajes están en «Parámetros de planilla».'+(f.salud?'':' Viene marcado EsSalud, que es como se calculaba hasta ahora: cámbialo si corresponde y guarda.'))+
    fld('tf-ingreso','Fecha de ingreso',`<input id="tf-ingreso" type="date" value="${esc(f.ingreso||'')}">`)+
    fld('tf-cese','Fecha de cese',`<input id="tf-cese" type="date" value="${esc(f.cese||'')}">`,'Déjala vacía si sigue trabajando.')+
-   `<div class="fld full"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="tf-asig" ${f.asigFam?'checked':''}> Le corresponde asignación familiar (RMV × ${nf(tCfg().asig)}%)</label></div>`+
-   `<div class="fld full"><b>Ingresos de ${esc(mes)}</b></div>`+
-   fld('tf-bono','Bono (S/)',numI('tf-bono',v.bono))+fld('tf-mov','Movilidad (S/)',numI('tf-mov',v.movilidad))+fld('tf-bprod','Bono de productividad (S/)',numI('tf-bprod',v.bonoProd))+fld('tf-com','Comisión (S/)',numI('tf-com',v.comision))+fld('tf-otros','Otros ingresos (S/)',numI('tf-otros',v.otros))+
-   `<div class="fld full"><b>Descuentos de ${esc(mes)}</b><div class="hint">Los adelantos de sueldo y de comisión salen de la hoja Adelantos, y la cuota de préstamo, de la hoja Préstamos.</div></div>`+
-   TDESC.map(([k,id,t])=>fld(id,t+' (S/)',numI(id,v[k]))).join('');
+   `<div class="fld full"><label class="checks" style="gap:8px;align-items:center;font-weight:400;flex-wrap:nowrap"><input type="checkbox" id="tf-asig" ${f.asigFam?'checked':''} style="width:auto"><span>Le corresponde asignación familiar (RMV × ${nf(tCfg().asig)}%)</span></label></div>`+
+   (()=>{/* ingresos y descuentos del mes: plegados; se abren solos si ya tienen algún monto */
+     const IN=[['bono','tf-bono','Bono'],['movilidad','tf-mov','Movilidad'],['bonoProd','tf-bprod','Bono de productividad'],['comision','tf-com','Comisión'],['otros','tf-otros','Otros ingresos']];
+     const grp=(tit,L,hint)=>{const tot=L.reduce((a,[k])=>a+(num(v[k])||0),0),n=L.filter(([k])=>num(v[k])>0).length;
+       return `<details class="fgrp" ${n?'open':''}><summary><span>${tit}</span><span class="small">${n?n+' con monto · '+money(tot,'PEN',2):'Sin montos · toca para agregar'}</span></summary><div class="fgrid">${hint?`<div class="hint" style="grid-column:1/-1">${hint}</div>`:''}${L.map(([k,id,t])=>fld(id,t+' (S/)',numI(id,v[k]))).join('')}</div></details>`};
+     return grp('Ingresos de '+esc(mes),IN)+grp('Descuentos de '+esc(mes),TDESC,'Los adelantos de sueldo y de comisión salen de la hoja Adelantos, y la cuota de préstamo, de la hoja Préstamos.')})();
   openModal('Ficha · '+(e.name||''),body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`);
   const fm=$('#mf');fm.dataset.kind='tf';fm.dataset.id=uid;
 }
@@ -2111,7 +2121,7 @@ function saveFic(){
   if(ing&&ces&&ces<ing){setErr('tf-cese','El cese no puede ser antes del ingreso.');ok=false}
   const vn=id=>{const n=num(gv(id));return n&&n>0?Math.round(n*100)/100:0};
   ['tf-bono','tf-mov','tf-bprod','tf-com','tf-otros',...TDESC.map(x=>x[1])].forEach(id=>{const x=gv(id);if(x&&!(num(x)>=0)){setErr(id,'Escribe un importe válido (0 o más).');ok=false}});
-  if(!ok)return;
+  if(!ok){document.querySelectorAll('#mf details.fgrp').forEach(d=>{if(d.querySelector('.err:not(:empty)'))d.open=true});const e=document.querySelector('#mf .err:not(:empty)');if(e)e.scrollIntoView({block:'center',behavior:'smooth'});return}
   persist(()=>Promise.all([
     Store.set(TCOLS.fic,uid,{userId:uid,name:e?e.name:'',dni:raw.dni||'',cargo:raw.cargo||'',sueldo:sueldo||0,modalidad:gv('tf-modalidad'),pension:gv('tf-pension'),salud:gv('tf-salud'),ingreso:ing,cese:ces,asigFam:$('#tf-asig').checked}),
     Store.set(TCOLS.vars,S.t.month+'_'+uid,{userId:uid,month:S.t.month,bono:vn('tf-bono'),movilidad:vn('tf-mov'),bonoProd:vn('tf-bprod'),comision:vn('tf-com'),otros:vn('tf-otros'),...Object.fromEntries(TDESC.map(([k,id])=>[k,vn(id)]))})]),'Ficha guardada');
