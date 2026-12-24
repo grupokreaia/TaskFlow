@@ -151,6 +151,15 @@ td .small.warn{color:var(--hi);font-weight:500}
 .checks{display:flex;flex-wrap:wrap;gap:6px 16px}
 .checks label{display:flex;gap:6px;align-items:center;font-weight:400}
 .checks input{width:auto}
+/* grupos de campos plegables (se abren solos si tienen datos o un error) */
+details.fgrp{grid-column:1/-1;border:1px solid var(--line);border-radius:10px;padding:0}
+details.fgrp>summary{cursor:pointer;list-style:none;display:flex;gap:4px 8px;align-items:center;flex-wrap:wrap;padding:10px 12px;font-weight:600}
+details.fgrp>summary::-webkit-details-marker{display:none}
+details.fgrp>summary::before{content:'▸';color:var(--ink2);margin-right:2px}
+details.fgrp[open]>summary::before{content:'▾'}
+details.fgrp>summary .small{font-weight:400;margin-left:auto}
+details.fgrp>.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;padding:0 12px 12px}
+@media (max-width:560px){details.fgrp>.fgrid{grid-template-columns:1fr}}
 .preview{grid-column:1/-1;background:var(--surface2);border-radius:8px;padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:4px}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
 .chip{font-family:var(--mono);font-size:12px;background:var(--accent-soft);color:var(--ink);padding:1px 7px;border-radius:6px}
@@ -246,6 +255,8 @@ td.act{white-space:nowrap;text-align:right}
  .rec tfoot td{display:block;padding:0;text-align:left}
 }
 td.act .btn+.btn{margin-left:4px}
+/* en celular el botón Cerrar de arriba se vuelve una X para no tapar el título */
+@media (max-width:560px){.modal>header .btn.ghost{font-size:0;padding:0;width:36px;min-width:36px;height:36px;display:inline-grid;place-items:center;flex:none}.modal>header .btn.ghost::after{content:'✕';font-size:17px;line-height:1}}
 @media (max-width:520px){.dl{grid-template-columns:1fr}.dl dt{border:0;padding:8px 0 0}.dl dd{padding:2px 0 8px}}
 .lotgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;align-items:end}
 .lotgrp{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
@@ -425,12 +436,13 @@ const MODULES=[
  {id:'empresas',name:'Empresas',live:true},
  {id:'tareo',name:'Tareo',live:true},
  {id:'proyectos',name:'Proyectos y lotes',live:true},
+ {id:'clientes',name:'Clientes',live:true},
  {id:'kardex',name:'Kardex de regalos',live:true,desc:'Compras (entradas) y entregas (salidas) de regalos a clientes, con stock, costo promedio, valor entregado y alertas de stock mínimo.',items:['Catálogo de productos','Registro de movimientos con sustento','Stock consolidado y resumen']},
  {id:'alquileres',name:'Alquileres vigentes',live:true,desc:'Contratos y adendas de alquiler, con el calendario de pagos según su periodicidad y el comprobante de cada pago.',items:['Lista de contratos y adendas','Pagos por mes y comprobantes','Vigencia y vencimientos']},
  {id:'ventas',name:'Ventas y boletas',live:true},
  {id:'banco',name:'Movimientos bancarios',live:true,desc:'Detalle de movimientos de la cuenta bancaria por mes, con ingresos, egresos, saldos y sustento de cada operación.',items:['Movimientos del mes','Saldos y conciliación','Operaciones sin sustento']}
 ];
-const TABS=[['resumen','Resumen'],['proyectos','Proyectos'],['clientes','Clientes'],['venta','Lotes y clientes'],['lotes','Lotes por año'],['escrituras','Escrituras'],['servicios','Servicios'],['calidad','Control de calidad']];
+const TABS=[['resumen','Resumen'],['proyectos','Proyectos'],['venta','Lotes en venta'],['lotes','Lotes por año'],['escrituras','Escrituras'],['servicios','Servicios'],['calidad','Control de calidad']];
 
 /* ---------- estado ---------- */
 const S={mod:'proyectos',tab:'resumen',proyectos:[],escrituras:[],servicios:[],cfg:{...DEF_CFG},ready:{},mode:'pending',timeout:false,fEsc:'',C:null,canExport:false};
@@ -519,6 +531,7 @@ async function loadWho(){
     const img=p&&p.avatar_url&&/^https:\/\//.test(p.avatar_url)?`<img src="${esc(p.avatar_url)}" alt="" onerror="this.remove()">`:'';
     el.innerHTML=`<span class="av" style="background:${col}">${img||esc(ini)}</span><span class="tx"><b>${esc(name)}</b>${sub?`<span>${esc(sub)}</span>`:''}</span>`;
     el.title=name+(sub?' · '+sub:'');el.hidden=false;
+    render();
   }catch(e){}
 }
 async function checkAccess(){
@@ -590,9 +603,11 @@ const adqTxt=p=>p.fechaAdq?fdate(p.fechaAdq):(p.anioAdq?String(p.anioAdq):'');
 
 function compute(){
   const cfg=S.cfg,yrs=years();
+  /* los proyectos marcados «de prueba» no entran en reportes ni cálculos */
+  const PR=S.proyectos.filter(p=>!projPrueba(p)),PRID=new Set(PR.map(p=>p.id)),ESC=S.escrituras.filter(e=>!e.proyectoId||PRID.has(e.proyectoId));
   const projById={};S.proyectos.forEach(p=>projById[p.id]=p);
   const pName=id=>projById[id]?projById[id].nombre:'(proyecto eliminado)';
-  const esc=S.escrituras.map(e=>{const l=parseLotes(e.lotes);const imp=num(e.importe)||0;return {...e,_l:l,_n:l.length,_imp:imp,_pl:l.length?imp/l.length:null}});
+  const esc=ESC.map(e=>{const l=parseLotes(e.lotes);const imp=num(e.importe)||0;return {...e,_l:l,_n:l.length,_imp:imp,_pl:l.length?imp/l.length:null}});
   esc.sort((a,b)=>cmpTxt(a.fecha,b.fecha)||cmpTxt(pName(a.proyectoId),pName(b.proyectoId))||cmpTxt(a.nroEscritura||'',b.nroEscritura||'')||cmpTxt(zonaTxt(a),zonaTxt(b))||cmpTxt(a._l[0],b._l[0]));
   const seen={};
   const key=(e,l)=>e.proyectoId+'|'+zonaKey(e)+'|'+l;
@@ -607,17 +622,17 @@ function compute(){
     byProj[id].forEach(e=>{e._dev=(avg&&e._pl!=null&&lots>=4)?e._pl/avg-1:null});
   });
   const M={};
-  S.proyectos.forEach(p=>{
+  PR.forEach(p=>{
     const le=byProj[p.id]||[];
     const byY={};yrs.forEach(y=>{byY[y]=0});let sin=0;
     le.forEach(e=>{const y=e.fecha?Number(String(e.fecha).slice(0,4)):null;if(y!=null&&y in byY)byY[y]+=e._n;else sin+=e._n});
     const sumY=yrs.reduce((a,y)=>a+byY[y],0),total=num(p.lotesTotal)||0,vend=sumY+sin;
     M[p.id]={vend,total,pend:total-vend,avance:total?vend/total:0,sumY,sin,byY,escN:vend,escImp:le.reduce((a,e)=>a+e._imp,0)};
   });
-  const lotProjs=S.proyectos.filter(esLote);
-  const T={proy:S.proyectos.length,
-    invPEN:S.proyectos.filter(p=>p.moneda!=='USD').reduce((a,p)=>a+(num(p.importe)||0),0),
-    invUSD:S.proyectos.filter(p=>p.moneda==='USD').reduce((a,p)=>a+(num(p.importe)||0),0),
+  const lotProjs=PR.filter(esLote);
+  const T={proy:PR.length,
+    invPEN:PR.filter(p=>p.moneda!=='USD').reduce((a,p)=>a+(num(p.importe)||0),0),
+    invUSD:PR.filter(p=>p.moneda==='USD').reduce((a,p)=>a+(num(p.importe)||0),0),
     total:lotProjs.reduce((a,p)=>a+M[p.id].total,0),vend:lotProjs.reduce((a,p)=>a+M[p.id].vend,0),
     escN:esc.reduce((a,e)=>a+e._n,0),escImp:esc.reduce((a,e)=>a+e._imp,0)};
   T.pend=T.total-T.vend;T.avance=T.total?T.vend/T.total:0;T.pl=T.escN?T.escImp/T.escN:0;
@@ -630,8 +645,10 @@ function compute(){
 }
 
 function buildAlerts(C){
+  const PR=S.proyectos.filter(p=>!projPrueba(p)),PRID=new Set(PR.map(p=>p.id)),ESC=S.escrituras.filter(e=>!e.proyectoId||PRID.has(e.proyectoId));
   const A=[],cfg=S.cfg,py=periodYear();
   const add=(sev,t,d,go)=>A.push({sev,t,d,go});
+  S.proyectos.forEach(p=>{if(!p.empresaId)add('a',p.nombre+': falta asociarlo a una empresa','Edita el proyecto y elige a qué empresa pertenece.',{edit:{k:'p',id:p.id}})});
   C.lotProjs.forEach(p=>{
     const m=C.M[p.id];
     if(!m.total)add('a',p.nombre+': falta el total de lotes','Sin el total no se calculan los lotes pendientes.',{tab:'lotes'});
@@ -641,7 +658,10 @@ function buildAlerts(C){
     const early=years().filter(y=>first&&y<first&&(m.byY[y]||0)>0);
     if(early.length)add('m',p.nombre+': ventas en años anteriores al inicio del proyecto','Hay escrituras en '+early.join(', ')+' y el proyecto empieza en '+first+'.',{tab:'escrituras'});
   });
-  S.proyectos.forEach(p=>{
+  if(window.VB&&VB.escPend){const ep=VB.escPend();
+    if(ep.sin.length)add('a',ep.sin.length+' lote(s) pagado(s) sin escritura','En Ventas y boletas ya se cobró todo el precio. Regístralos desde la pestaña Escrituras.',{tab:'escrituras'});
+    if(ep.saldo.length)add('a',ep.saldo.length+' lote(s) con escritura y saldo por cobrar','Tienen escritura registrada, pero en Ventas y boletas aún deben parte del precio.',{tab:'escrituras'})}
+  PR.forEach(p=>{
     if(!(p.tipos||[]).length)add('m',p.nombre+': falta el tipo de proyecto','Marca al menos una opción.',{edit:{k:'p',id:p.id}});
     if(!(num(p.importe)>0))add('a',p.nombre+': falta el importe de la compra','',{edit:{k:'p',id:p.id}});
     if(!p.fechaAdq)add('m',p.nombre+': la fecha de adquisición tiene solo el año ('+(p.anioAdq||'sin dato')+')','La solicitud pide la fecha de adquisición. Regístrala completa.',{edit:{k:'p',id:p.id}});
@@ -657,7 +677,7 @@ function buildAlerts(C){
   C.esc.forEach(e=>{
     const nm=C.pName(e.proyectoId),ref=nm+(zonaTxt(e)?' · '+zonaTxt(e):'')+' · lote '+(e.lotes||'?');
     if(e._dup.length)add('c','Lote repetido: '+nm+(zonaTxt(e)?' · '+zonaTxt(e):'')+' · '+e._dup.join(', '),'Está registrado en más de una escritura (escritura del '+fdate(e.fecha)+').',{edit:{k:'e',id:e.id}});
-    {const P=S.proyectos.find(x=>x.id===e.proyectoId);
+    {const P=PR.find(x=>x.id===e.proyectoId);
      if(P&&ldet(P).length&&e._l.length===1&&!ldet(P).some(d=>lkey(d.t,d.z,d.l)===lkey(zonaTipo(e),e.mz,e._l[0])))add('m','Lote fuera de la lista del proyecto: '+ref,'Esa manzana o etapa y ese lote no están en los lotes registrados del proyecto. Corrígelo o actualiza la lista de lotes.',{edit:{k:'e',id:e.id}});}
     if(e._fuera)add('m','Escritura fuera del periodo: '+ref,'Fecha '+fdate(e.fecha)+'; el periodo es '+fdate(cfg.periodoDesde)+' al '+fdate(cfg.periodoHasta)+'.',{edit:{k:'e',id:e.id}});
     if(e._n===0)add('a','Escritura sin lotes válidos: '+ref,'',{edit:{k:'e',id:e.id}});
@@ -665,7 +685,7 @@ function buildAlerts(C){
     if(e._fechasDist)add('a','La escritura N.° '+e._nro+' de '+nm+' tiene fechas distintas','Los lotes de una misma escritura deben tener la misma fecha.',{edit:{k:'e',id:e.id}});
     if(e._dev!=null&&Math.abs(e._dev)>0.45)add('b','Precio por lote atípico: '+ref,money(e._pl,'PEN',0)+' por lote, '+(e._dev>0?'+':'')+Math.round(e._dev*100)+'% frente al promedio del proyecto. Verifica el importe.',{edit:{k:'e',id:e.id}});
   });
-  if(S.proyectos.length&&!S.escrituras.length)add('i','Sin escrituras en el periodo','La solicitud pide confirmar por escrito que no hubo ventas con escritura entre el '+fdate(cfg.periodoDesde)+' y el '+fdate(cfg.periodoHasta)+'.',{tab:'escrituras'});
+  if(PR.length&&!ESC.length)add('i','Sin escrituras en el periodo','La solicitud pide confirmar por escrito que no hubo ventas con escritura entre el '+fdate(cfg.periodoDesde)+' y el '+fdate(cfg.periodoHasta)+'.',{tab:'escrituras'});
   if(cfg.serviciosAplica&&!S.servicios.length)add('b','Servicios: indicaste que aplica, pero no hay servicios registrados','',{tab:'servicios'});
   A.sort((a,b)=>SEV[a.sev].o-SEV[b.sev].o);
   return A;
@@ -954,6 +974,7 @@ function openMovK(tipo,id){
 function fillLotes(){
   const dl=$('#dl-lote');if(!dl)return;
   const pid=gv('m-proy'),opts=[];
+  const dv_=String(gv('m-dni')||'').trim();if(window.VB&&VB.cliLotes&&dv_)VB.cliLotes(dv_).filter(x=>x.pid===pid).forEach(x=>opts.push(x.lote));
   S.C.esc.filter(e=>e.proyectoId===pid).forEach(e=>e._l.forEach(l=>opts.push((zonaTxt(e)?zonaTxt(e).toUpperCase()+'-':'')+l)));
   dl.innerHTML=Array.from(new Set(opts)).map(o=>`<option value="${esc(o)}"></option>`).join('');
 }
@@ -989,13 +1010,28 @@ function kInput(ev){
     const v=t.value.trim(),h=$('#h-dni'),ty=validDoc(v);
     if(h)h.textContent=!v?'':ty?('Documento válido: '+ty):((v.length===8||v.length===11)?'El número no es válido.':'Escribe 8 dígitos (DNI) u 11 (RUC).');
     const nm=ty&&cliReg(S.KC.clientes)[v];if(nm&&!gv('m-cli'))$('#m-cli').value=nm;
+    /* cliente de Ventas: propone su proyecto y su lote */
+    const ls=ty&&window.VB&&VB.cliLotes?VB.cliLotes(v):[];
+    if(ls.length){const ps=$('#m-proy');if(ps&&!ps.value&&ls.every(x=>x.pid===ls[0].pid)&&[...ps.options].some(o=>o.value===ls[0].pid)){ps.value=ls[0].pid;const w=$('#w-proyotro');if(w)w.hidden=true}
+      const mine=ls.filter(x=>x.pid===gv('m-proy'));if(mine.length===1&&!gv('m-lote'))$('#m-lote').value=mine[0].lote;
+      if(h)h.textContent+=' · Lotes en Ventas: '+ls.map(x=>x.lote).join(', ');}
+    fillLotes();
   }
+  if(t.id==='m-lote'||t.id==='m-proy')kLoteDueno();
   updatePreviewK();
+}
+/* lote elegido: si en Ventas tiene cliente, completa su DNI o RUC y su nombre */
+function kLoteDueno(){
+  const d=window.VB&&VB.loteDueno?VB.loteDueno(gv('m-proy'),gv('m-lote')):null;if(!d)return;
+  const i=$('#m-dni'),c=$('#m-cli');
+  if(i&&!i.value.trim()){i.value=d.doc;const h=$('#h-dni');if(h)h.textContent='Cliente del lote en Ventas y boletas'}
+  if(c&&!c.value.trim()&&i&&i.value.trim()===d.doc)c.value=d.nombre;
 }
 function kChange(ev){
   const t=ev.target;
   if(t.type==='checkbox'&&t.closest('#m-adj')){const l=t.closest('.adjrow').querySelector('.adjlink');l.hidden=!t.checked;if(t.checked)l.focus();else l.value=''}
   if(t.id==='m-proy'){const w=$('#w-proyotro');if(w)w.hidden=t.value!=='__otro';fillLotes()}
+  if(t.id==='m-lote'||t.id==='m-proy')kLoteDueno();
   updatePreviewK();
 }
 function saveMovK(){
@@ -1599,7 +1635,22 @@ function bConc(){
     <tr><td><b>Saldo según el libro (calculado)</b></td><td class="n"><b>${bm(BC.libro)}</b></td></tr>
     <tr><td><b>Saldo según el estado de cuenta</b></td><td class="n"><b>${BC.se==null?'—':bm(BC.se)}</b></td></tr>
     <tr><td><b>Diferencia</b></td><td class="n" style="color:${dif==null||dif===0?'inherit':'var(--bad)'}"><b>${dif==null?'—':bm(dif)}</b></td></tr></tbody></table></div>
-   ${dif!=null&&dif!==0?`<p class="hint" style="margin-top:10px">Una diferencia suele venir de un movimiento que falta, un importe mal digitado, un ITF o comisión sin registrar, o un saldo inicial incorrecto. Compara el estado de cuenta contra la lista de movimientos.</p>`:''}</div>`;
+   ${dif!=null&&dif!==0?`<p class="hint" style="margin-top:10px">Una diferencia suele venir de un movimiento que falta, un importe mal digitado, un ITF o comisión sin registrar, o un saldo inicial incorrecto. Compara el estado de cuenta contra la lista de movimientos.</p>`:''}</div>`+bConcBol();
+}
+/* abonos de las boletas (Ventas y boletas) contra los ingresos del Banco, por N.° de operación, en todas las cuentas */
+function bConcBol(){
+  const R=window.VB&&VB.conciliar?VB.conciliar(S.b.all):null;if(!R)return '';
+  const n=R.ok.length+R.dif.length+R.sinDep.length+R.sinBol.length;
+  if(!n)return `<div class="card"><h2>Boletas y depósitos</h2><p class="hint">Aún no hay abonos de boletas con número de operación para comparar.</p></div>`;
+  const money2b=v=>money(v,'PEN',2),tb=(h,rows,m)=>`<div class="scroll"><table${m?' data-min="3"':''}><thead><tr>${h}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const sec=(t,pill,sub,body)=>`<details style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px" ${pill==='ok'?'':'open'}><summary style="cursor:pointer"><b>${t}</b> <span class="pill ${pill}">${body.n}</span></summary><p class="sub">${sub}</p>${body.h}</details>`;
+  const hA='<th>N.° operación</th><th class="n">Fecha abono</th><th data-p="1">Cliente</th><th data-p="0">Lote</th><th class="n" data-p="3">Boletas</th>';
+  const rA=(o,x)=>`<tr><td class="mono">${esc(o.op)}</td><td class="n">${fdate(o.fecha)}</td><td class="wrap">${esc(o.cli)}</td><td class="wrap">${esc(o.lote)}</td><td class="n">${money2b(o.monto)}</td>${x||''}</tr>`;
+  return `<div class="card"><h2>Boletas y depósitos</h2><p class="sub">Cruza el N.° de operación de cada abono de boleta con los ingresos del Banco (todas las cuentas).</p>
+   ${sec('Boletas sin depósito en el Banco','a','El abono de la boleta no aparece como ingreso en el Banco. Registra el ingreso o corrige el N.° de operación.',{n:R.sinDep.length,h:R.sinDep.length?tb(hA,R.sinDep.map(o=>rA(o)).join('')):'<p class="hint">Ninguna.</p>'})}
+   ${sec('Importe distinto','c','El N.° de operación coincide, pero los importes no.',{n:R.dif.length,h:R.dif.length?tb(hA.replace('<th class="n">Fecha abono','<th class="n" data-p="0">Fecha abono')+'<th class="n" data-p="3">Banco</th>',R.dif.map(o=>rA(o,`<td class="n" style="color:var(--bad)">${money2b(o.banco)}</td>`)).join(''),1):'<p class="hint">Ninguno.</p>'})}
+   ${sec('Depósitos sin boleta','a','Ingresos de clientes o proyectos de Ventas que no tienen boleta con ese N.° de operación.',{n:R.sinBol.length,h:R.sinBol.length?tb('<th>N.° operación</th><th class="n">Fecha</th><th data-p="1">Quién depositó</th><th data-p="0">Proyecto</th><th class="n" data-p="3">Importe</th>',R.sinBol.map(o=>`<tr><td class="mono">${esc(o.op)||'<span class="small warn">sin número</span>'}</td><td class="n">${fdate(o.fecha)}</td><td class="wrap">${esc(o.cli)}</td><td class="wrap">${esc(o.proy)}</td><td class="n">${money2b(o.monto)}</td></tr>`).join('')):'<p class="hint">Ninguno.</p>'})}
+   ${sec('Conciliados','ok','Boleta y depósito con el mismo N.° de operación e importe.',{n:R.ok.length,h:R.ok.length?tb(hA,R.ok.map(o=>rA(o)).join('')):'<p class="hint">Ninguno.</p>'})}</div>`;
 }
 
 function bCalidad(){
@@ -1808,8 +1859,11 @@ function bChangeIn(t,k){
    TAREO (solo lectura): todo viene de Asistencia por RPC. Control no lee tablas att_ ni recalcula.
    ===================================================================== */
 const TCOLS={cie:'tar_cierres',pre:'tar_prestamos',ade:'tar_adelantos',fic:'tar_ficha',vars:'tar_variables',cfg:'tar_config'};
+/* sistema de salud del trabajador (aporte a cargo del empleador) */
+const TSAL=[['ESSALUD','EsSalud (régimen general)'],['EPS','EsSalud + EPS'],['AGRARIO','EsSalud agrario'],['SIS','SIS Microempresas']];
+const tSalTxt=k=>(TSAL.find(x=>x[0]===k)||[,''])[1];
 const TPENS=['ONP','PRIMA','HABITAT','PROFUTURO','INTEGRA'],TAFP=['PRIMA','HABITAT','PROFUTURO','INTEGRA'],TMOD=['FULL TIME','PART TIME'];
-const TDEF={rmv:1230,asig:10,onp:13,essalud:9,sctr:1.25,ruc:'20607732389',empresa:'',afp:{PRIMA:{ap:10,com:0,pri:1.37},HABITAT:{ap:10,com:0,pri:1.37},PROFUTURO:{ap:10,com:0,pri:1.37},INTEGRA:{ap:10,com:0,pri:1.37}}};
+const TDEF={rmv:1230,asig:10,onp:13,essalud:9,essAgr:6,epsCred:25,sisMonto:15,sctr:1.25,ruc:'20607732389',empresa:'',afp:{PRIMA:{ap:10,com:0,pri:1.37},HABITAT:{ap:10,com:0,pri:1.37},PROFUTURO:{ap:10,com:0,pri:1.37},INTEGRA:{ap:10,com:0,pri:1.37}}};
 const tSnap=()=>{const d=S.t.cie.find(x=>x.id===S.t.month);return d&&d.estado==='cerrado'&&d.snap?d.snap:null};
 const tLocalDate=iso=>{const d=new Date(iso);return isNaN(d)?'':fdate(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))};
 const tClosed=()=>!!tSnap();
@@ -1834,7 +1888,10 @@ const TSUM=[['LABORABLES','dias_asistidos'],['FERIADO Y DOMINGOS','dias_descanso
   ['VACACIONES','vacaciones'],['VACACIONES ADELANTADAS','vacaciones_adelantadas'],['DESCANSO MEDICO','descanso_medico'],['INASISTENCIAS','inasistencias'],['TOTAL DIAS MES','total_dias']];
 const tRed=c=>/[DF]/.test(c||'');
 const tHoras=min=>min==null?'':Math.round(min/60*100)/100;
-const tExt=min=>S.t.dec?tHoras(min):tHM(min);
+/* horas y minutos reales: 8.35 = 8 horas 35 minutos (los minutos nunca pasan de 59) */
+const tHP=min=>{if(min==null||min==='')return '';const m=Math.round(Number(min)||0);return Math.floor(m/60)+'.'+String(m%60).padStart(2,'0')};
+const xHP=min=>min==null||min===''?'':{v:Math.round(Number(min)||0)/1440,s:{nf:'[h]\\.mm'}};
+const tExt=min=>S.t.dec?tHoras(min):tHP(min);
 const tHM=min=>Math.floor((min||0)/60)+':'+String((min||0)%60).padStart(2,'0');
 const tMonthTxt=m=>MESES_FULL[Number(m.slice(5,7))-1]+' '+m.slice(0,4);
 function tModel(){
@@ -1916,14 +1973,14 @@ function tTareo(M){
   const cls=r=>'tc'+(r&&tRed(r.code)?' red':'')+(r&&r.needs_review?' rev':'')+(r&&r.manual?' man':'');
   const r1=emps.map(e=>`<tr><td class="cd">${e.n}</td><td class="nm">${esc(String(e.name||'').toUpperCase())}</td>${days.map(d=>{const r=e.d[d];return `<td class="${cls(r)}" title="${esc(tip(r))}">${esc(r&&r.code||'')}</td>`}).join('')}${TSUM.map(x=>`<td>${e.s[x[1]]==null?'':e.s[x[1]]}</td>`).join('')}</tr>`).join('');
   const r2=emps.map(e=>`<tr><td class="cd">${e.n}</td><td class="nm">${esc(String(e.name||'').toUpperCase())}</td>${days.map(d=>{const r=e.d[d],c=r&&r.code;
-    const v=!c?'':(c==='A'||c==='FT'||c==='DT')?tHoras(r.worked_min):c;return `<td class="${cls(r)}" title="${esc(tip(r))}">${esc(v)}</td>`}).join('')}
-    <td>${tHoras(e.s.requerido_min)}</td><td>${e.s.tardanza_min==null?'':tHM(e.s.tardanza_min)}</td><td>${tHoras(e.s.trabajado_min)}</td></tr>`).join('');
+    const v=!c?'':(c==='A'||c==='FT'||c==='DT')?tHP(r.worked_min):c;return `<td class="${cls(r)}" title="${esc(tip(r))}">${esc(v)}</td>`}).join('')}
+    <td>${tHP(e.s.requerido_min)}</td><td>${tHP(e.s.tardanza_min)}</td><td>${tHP(e.s.trabajado_min)}</td></tr>`).join('');
   const rev=tRevisar();
   const bar=`<div class="toolbar"><div class="grp"><button class="btn primary" data-act="tl-new">Registrar licencia, vacaciones o descanso médico</button></div><span class="hint">Es lo único que se registra desde Control en Asistencia.</span></div>`;
   return `${bar}${leg}${rev?`<div class="note warn" style="margin:12px 0">Hay ${rev} día(s) por revisar en Asistencia (marcados con borde amarillo). Se corrigen allá; aquí solo se muestran.</div>`:''}
   <div class="card"><h2>Tareo: códigos por día</h2><div class="scroll"><table class="tgrid" data-nofit="1"><thead><tr><th class="cd">Cod.</th><th class="nm">Apellidos y nombres</th>${dh}${sh}</tr></thead><tbody>${r1}</tbody></table></div></div>
   <div class="card"><h2>Tareo: horas por día</h2><div class="scroll"><table class="tgrid" data-nofit="1"><thead><tr><th class="cd">Cod.</th><th class="nm">Apellidos y nombres</th>${dh}<th class="v">TOTAL HORAS</th><th class="v">HORAS TARDANZA</th><th class="v">HORAS LABORADAS</th></tr></thead><tbody>${r2}</tbody></table></div>
-  <p class="hint" style="margin:8px 0 0">Total horas = horas requeridas del mes · Horas laboradas = horas trabajadas · Horas tardanza = tardanza del mes (h:mm). Todo calculado por Asistencia.</p></div>`;
+  <p class="hint" style="margin:8px 0 0">Horas en formato horas.minutos: 8.35 = 8 horas y 35 minutos (los minutos van de 00 a 59). Total horas = horas requeridas del mes · Horas laboradas = horas trabajadas · Horas tardanza = tardanza del mes. Todo calculado por Asistencia.</p></div>`;
 }
 
 function tDayHead(M){const DL=['D','L','M','M','J','V','S'];return M.days.map(d=>{const w=new Date(M.y,M.m-1,Number(d.slice(8))).getDay();return `<th class="dd ${w===0?'sun':''}" title="${esc(fdate(d))}">${DL[w]}<br>${Number(d.slice(8))}</th>`}).join('')}
@@ -1931,9 +1988,9 @@ function tTard(M){
   const {days,emps}=M;
   if(!emps.length)return '<div class="empty"><b>No hay colaboradores activos en Asistencia para este mes</b></div>';
   const rows=emps.map(e=>`<tr><td class="cd">${e.n}</td><td class="nm">${esc(String(e.name||'').toUpperCase())}</td>${days.map(d=>{const r=e.d[d],v=r&&r.late_min?r.late_min:'';return `<td class="tc${v?' red':''}" title="${esc(r&&v?fdate(d)+' · tardanza '+v+' min':'')}">${v}</td>`}).join('')}
-    <td><b>${e.s.tardanza_min==null?'':e.s.tardanza_min}</b></td><td>${e.s.tardanza_min==null?'':tHM(e.s.tardanza_min)}</td><td>${e.s.tolerancia_min==null?'':e.s.tolerancia_min}</td><td>${e.s.tardanza_excedida_min==null?'':e.s.tardanza_excedida_min}</td></tr>`).join('');
+    <td><b>${e.s.tardanza_min==null?'':e.s.tardanza_min}</b></td><td>${tHP(e.s.tardanza_min)}</td><td>${e.s.tolerancia_min==null?'':e.s.tolerancia_min}</td><td>${e.s.tardanza_excedida_min==null?'':e.s.tardanza_excedida_min}</td></tr>`).join('');
   return `<div class="card"><h2>Tardanzas por día (minutos)</h2><div class="scroll"><table class="tgrid" data-nofit="1"><thead><tr><th class="cd">Cod.</th><th class="nm">Apellidos y nombres</th>${tDayHead(M)}<th class="v">TOTAL MINUTOS</th><th class="v">TOTAL HORAS</th><th class="v">TOLERANCIA (MIN)</th><th class="v">EXCEDIDA (MIN)</th></tr></thead><tbody>${rows}</tbody></table></div>
-  <p class="hint" style="margin:8px 0 0">Minutos de tardanza de cada día, tal como los calcula Asistencia. Total horas = total de minutos en h:mm. Tolerancia y minutos excedidos también vienen de Asistencia; Control no los recalcula.</p></div>`;
+  <p class="hint" style="margin:8px 0 0">Minutos de tardanza de cada día, tal como los calcula Asistencia. Total horas = total de minutos en horas.minutos (1.15 = 1 hora y 15 minutos). Tolerancia y minutos excedidos también vienen de Asistencia; Control no los recalcula.</p></div>`;
 }
 
 function tExtra(M){
@@ -1941,8 +1998,8 @@ function tExtra(M){
   if(!emps.length)return '<div class="empty"><b>No hay colaboradores activos en Asistencia para este mes</b></div>';
   const rows=emps.map(e=>`<tr><td class="cd">${e.n}</td><td class="nm">${esc(String(e.name||'').toUpperCase())}</td>${days.map(d=>{const r=e.d[d],v=r&&r.extra_min?tExt(r.extra_min):'';return `<td class="tc" title="${esc(r&&v?fdate(d)+' · extras '+r.extra_min+' min':'')}">${v}</td>`}).join('')}
     <td><b>${e.s.extras_min==null?'':tExt(e.s.extras_min)}</b></td></tr>`).join('');
-  return `<div class="card"><div class="toolbar" style="margin:0 0 10px"><h2 style="margin:0">Horas extra por día (${S.t.dec?'decimales':'h:mm'})</h2><label class="chk" style="margin-left:auto;display:flex;gap:6px;align-items:center"><input type="checkbox" data-act-in="tdec" ${S.t.dec?'checked':''}> Mostrar en decimales</label></div><div class="scroll"><table class="tgrid" data-nofit="1"><thead><tr><th class="cd">Cod.</th><th class="nm">Apellidos y nombres</th>${tDayHead(M)}<th class="v">TOTAL HORAS</th></tr></thead><tbody>${rows}</tbody></table></div>
-  <p class="hint" style="margin:8px 0 0">Horas extra de cada día, tal como las calcula Asistencia. Por defecto se muestran en h:mm; activa «Mostrar en decimales» para verlas (y exportarlas) como 1.5. El formato elegido se usa también en el Excel. Control no las recalcula.</p></div>`;
+  return `<div class="card"><div class="toolbar" style="margin:0 0 10px"><h2 style="margin:0">Horas extra por día (${S.t.dec?'decimales':'horas.minutos'})</h2><label class="chk" style="margin-left:auto;display:flex;gap:6px;align-items:center"><input type="checkbox" data-act-in="tdec" ${S.t.dec?'checked':''}> Mostrar en decimales</label></div><div class="scroll"><table class="tgrid" data-nofit="1"><thead><tr><th class="cd">Cod.</th><th class="nm">Apellidos y nombres</th>${tDayHead(M)}<th class="v">TOTAL HORAS</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <p class="hint" style="margin:8px 0 0">Horas extra de cada día, tal como las calcula Asistencia. Por defecto se muestran en horas.minutos (1.30 = 1 hora y 30 minutos); activa «Mostrar en decimales» para verlas (y exportarlas) como 1.5. El formato elegido se usa también en el Excel. Control no las recalcula.</p></div>`;
 }
 
 const tAdeMes=()=>tAdeList().filter(x=>String(x.fecha||'').slice(0,7)===S.t.month).sort((a,b)=>String(a.fecha).localeCompare(String(b.fecha))||cmpTxt(a.name,b.name));
@@ -1988,6 +2045,9 @@ function saveAde(){
 }
 
 const tMm=n=>n?nf(n,2):'';
+/* descuentos del mes que se escriben en la ficha (los adelantos y préstamos salen de sus hojas) */
+const TDESC=[['dMov','tf-dmov','Pago de planilla de movilidad'],['dVac','tf-dvac','Pago de vacaciones'],['dCts','tf-dcts','Pago de CTS'],['dGrat','tf-dgrat','Pago de gratificación'],['dOtros','tf-dotros','Otros descuentos']];
+const tDescFic=v=>r2(TDESC.reduce((a,[k])=>a+(num(v[k])||0),0));
 function tPlanRows(M){
   const L=tAdeMes(),sum=(uid,tp)=>L.filter(x=>x.userId===uid&&(tp==='C'?x.tipo==='COMISION':x.tipo!=='COMISION')).reduce((a,x)=>a+(num(x.monto)||0),0),C=tCfg();
   return M.emps.map(e=>{const f=tFic(e.id),v=tVar(e.id);
@@ -2002,15 +2062,21 @@ function tNeto(q){
   let ob=0,co=0,pr=0;
   if(f.pension==='ONP')ob=r2(ing*C.onp/100);
   else{const a=C.afp[f.pension]||{ap:0,com:0,pri:0};ob=r2(ing*a.ap/100);co=r2(ing*a.com/100);pr=r2(ing*a.pri/100)}
-  const ap=r2(ob+co+pr),desc=r2(q.adS+q.adC+q.pre);
-  return {ing,ob,co,pr,ap,desc,neto:r2(ing-ap-desc),ess:r2(ing*C.essalud/100),sctr:r2(ing*C.sctr/100)};
+  const ap=r2(ob+co+pr),desc=r2(q.adS+q.adC+q.pre+tDescFic(v));
+  /* salud: EsSalud % del ingreso; con EPS el mismo aporte se reparte (crédito EPS = % del aporte); agrario su %; SIS monto fijo */
+  const sal=f.salud||'ESSALUD';let ess,eps=0,stx;
+  if(sal==='SIS'){ess=r2(C.sisMonto);stx='SIS Microempresas (empleador, S/ '+nf(C.sisMonto,2)+' fijo al mes)'}
+  else if(sal==='AGRARIO'){ess=r2(ing*C.essAgr/100);stx='EsSalud agrario (empleador, '+nf(C.essAgr,2)+'%)'}
+  else if(sal==='EPS'){const tot=r2(ing*C.essalud/100);eps=r2(tot*C.epsCred/100);ess=tot;stx='EsSalud + EPS (empleador, '+nf(C.essalud,2)+'%: '+nf(r2(C.essalud*(100-C.epsCred)/100),2)+'% EsSalud + '+nf(r2(C.essalud*C.epsCred/100),2)+'% EPS)'}
+  else{ess=r2(ing*C.essalud/100);stx='EsSalud (empleador, '+nf(C.essalud,2)+'%)'}
+  return {ing,ob,co,pr,ap,desc,neto:r2(ing-ap-desc),ess,eps,stx,salFalta:!f.salud,sctr:r2(ing*C.sctr/100)};
 }
 function tNetoCard(R){
   const N=R.map(q=>({q,c:tNeto(q)})),T=k=>r2(N.reduce((a,x)=>a+(x.c?x.c[k]:0),0));
-  const rows=N.map(({q,c})=>`<tr><td class="mono">${String(q.e.n).padStart(2,'0')}</td><td class="wrap">${esc(String(q.e.name||'').toUpperCase())}</td><td>${esc(q.f.pension||'')}</td>${c?`<td class="n">${nf(c.ing,2)}</td><td class="n">${tMm(c.ob)}</td><td class="n">${tMm(c.co)}</td><td class="n">${tMm(c.pr)}</td><td class="n">${nf(c.ap,2)}</td><td class="n">${tMm(c.desc)}</td><td class="n"><b>${nf(c.neto,2)}</b></td><td class="n">${nf(c.ess,2)}</td><td class="n">${nf(c.sctr,2)}</td>`:`<td class="n"><span class="pill a" title="Falta completar la ficha (sueldo y sistema de pensiones)">Falta ficha</span></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>`}<td class="act">${detBtn('tn',q.e.id)}</td></tr>`).join('');
-  return `<div class="card"><h2>Aportes y neto a pagar</h2><div class="scroll"><table><thead><tr><th>Orden</th><th>Apellidos y nombres</th><th>Pensión</th><th class="n">Total ingresos</th><th class="n">Aporte obligatorio / ONP</th><th class="n">Comisión AFP</th><th class="n">Prima de seguro</th><th class="n">Total aportes</th><th class="n">Descuentos</th><th class="n">Neto a pagar</th><th class="n">EsSalud (empleador)</th><th class="n">SCTR (empleador)</th><th></th></tr></thead>
+  const rows=N.map(({q,c})=>`<tr><td class="mono">${String(q.e.n).padStart(2,'0')}</td><td class="wrap">${esc(String(q.e.name||'').toUpperCase())}</td><td>${esc(q.f.pension||'')}</td>${c?`<td class="n">${nf(c.ing,2)}</td><td class="n">${tMm(c.ob)}</td><td class="n">${tMm(c.co)}</td><td class="n">${tMm(c.pr)}</td><td class="n">${nf(c.ap,2)}</td><td class="n">${tMm(c.desc)}</td><td class="n"><b>${nf(c.neto,2)}</b></td><td class="n">${nf(c.ess,2)}${c.salFalta?' <span class="pill c" title="Elige el sistema de salud en la ficha. Mientras tanto se calcula como EsSalud.">Falta: salud</span>':''}</td><td class="n">${nf(c.sctr,2)}</td>`:`<td class="n"><span class="pill a" title="Falta completar la ficha (sueldo y sistema de pensiones)">Falta ficha</span></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>`}<td class="act">${detBtn('tn',q.e.id)}</td></tr>`).join('');
+  return `<div class="card"><h2>Aportes y neto a pagar</h2><div class="scroll"><table><thead><tr><th>Orden</th><th>Apellidos y nombres</th><th>Pensión</th><th class="n">Total ingresos</th><th class="n">Aporte obligatorio / ONP</th><th class="n">Comisión AFP</th><th class="n">Prima de seguro</th><th class="n">Total aportes</th><th class="n">Descuentos</th><th class="n">Neto a pagar</th><th class="n">Salud (empleador)</th><th class="n">SCTR (empleador)</th><th></th></tr></thead>
   <tbody>${rows}</tbody><tfoot><tr><td></td><td>TOTALES S/.</td><td></td><td class="n">${tMm(T('ing'))}</td><td class="n">${tMm(T('ob'))}</td><td class="n">${tMm(T('co'))}</td><td class="n">${tMm(T('pr'))}</td><td class="n">${tMm(T('ap'))}</td><td class="n">${tMm(T('desc'))}</td><td class="n">${tMm(T('neto'))}</td><td class="n">${tMm(T('ess'))}</td><td class="n">${tMm(T('sctr'))}</td><td></td></tr></tfoot></table></div>
-  <p class="hint" style="margin:8px 0 0">Total ingresos = remuneración básica + asignación familiar + bono + movilidad + bono de productividad + comisión + otros. Aportes = ONP, o AFP (aporte obligatorio + comisión + prima de seguro) sobre el total de ingresos. Neto = total ingresos − total aportes − descuentos. EsSalud y SCTR son a cargo del empleador y no se descuentan. Descuentos = adelantos de sueldo y de comisión + cuota de préstamo del mes. No se prorratea el sueldo por inasistencias ni por ingreso o cese en el mes.</p></div>`;
+  <p class="hint" style="margin:8px 0 0">Total ingresos = remuneración básica + asignación familiar + bono + movilidad + bono de productividad + comisión + otros. Aportes = ONP, o AFP (aporte obligatorio + comisión + prima de seguro) sobre el total de ingresos. Neto = total ingresos − total aportes − descuentos. Salud (EsSalud, EsSalud + EPS, EsSalud agrario o SIS, según la ficha) y SCTR son a cargo del empleador y no se descuentan. Descuentos = adelantos de sueldo y de comisión + pago de planilla de movilidad + vacaciones + CTS + gratificación + cuota de préstamo del mes + otros. No se prorratea el sueldo por inasistencias ni por ingreso o cese en el mes.</p></div>`;
 }
 function tPlan(M){
   if(!M.emps.length)return '<div class="empty"><b>No hay colaboradores activos en Asistencia para este mes</b></div>';
@@ -2018,12 +2084,12 @@ function tPlan(M){
   const T=k=>R.reduce((a,r)=>a+(k(r)||0),0);
   const rows=R.map(r=>{const {e,f,v}=r;return `<tr><td class="mono">${String(e.n).padStart(2,'0')}</td><td>${esc(f.dni||'')}</td><td class="wrap">${esc(String(e.name||'').toUpperCase())}</td><td class="n">${tMm(num(f.sueldo))}</td><td class="wrap">${esc(f.cargo||'')}</td><td class="n">${tMm(r.asig)}</td>
     <td>${esc(f.modalidad||'')}</td><td>${esc(f.pension||'')}</td><td class="n">${f.ingreso?fdate(f.ingreso):''}</td><td class="n">${tMm(num(v.bono))}</td><td class="n">${tMm(num(v.movilidad))}</td><td class="n">${tMm(num(v.bonoProd))}</td><td class="n">${tMm(num(v.comision))}</td><td class="n">${tMm(num(v.otros))}</td>
-    <td class="n">${tMm(r.adS)}</td><td class="n">${tMm(r.adC)}</td><td></td><td></td><td></td><td></td><td class="n">${tMm(r.pre)}</td><td></td><td class="act">${detBtn('tf',e.id)}</td></tr>`}).join('');
+    <td class="n">${tMm(r.adS)}</td><td class="n">${tMm(r.adC)}</td><td class="n">${tMm(num(v.dMov))}</td><td class="n">${tMm(num(v.dVac))}</td><td class="n">${tMm(num(v.dCts))}</td><td class="n">${tMm(num(v.dGrat))}</td><td class="n">${tMm(r.pre)}</td><td class="n">${tMm(num(v.dOtros))}</td><td class="act">${detBtn('tf',e.id)}</td></tr>`}).join('');
   const kp=`<div class="toolbar"><div class="grp"><button class="btn" data-act="tc-open">Parámetros de planilla</button></div><span class="hint">RMV S/ ${nf(C.rmv,2)} · Asig. familiar ${nf(C.asig)}% · ONP ${nf(C.onp)}% · EsSalud ${nf(C.essalud)}% · SCTR ${nf(C.sctr,2)}%</span></div>`;
   return kp+`<div class="card"><h2>Planilla de ${esc(tMonthTxt(S.t.month))}</h2><div class="scroll"><table data-min="2"><thead><tr><th data-p="2">Orden</th><th data-p="1">DNI</th><th data-p="3">Apellidos y nombres</th><th class="n" data-p="3">Remuneración básica</th><th data-p="1">Cargo u ocupación</th><th class="n" data-p="1">Asignación familiar</th><th data-p="0">Modalidad</th><th data-p="1">Sistema de pensiones</th><th class="n" data-p="1">Fecha de ingreso</th><th class="n" data-p="1">Bono</th><th class="n" data-p="1">Movilidad</th><th class="n" data-p="1">Bono de productividad</th><th class="n" data-p="1">Comisión</th><th class="n" data-p="1">Otros</th><th class="n" data-p="2">Desc. adelantos sueldo</th><th class="n" data-p="2">Desc. adelanto comisión</th><th class="n" data-p="0">Desc. pago de planilla de movilidad</th><th class="n" data-p="0">Desc. pago de vacaciones</th><th class="n" data-p="0">Desc. pago de CTS</th><th class="n" data-p="0">Desc. pago de gratificación</th><th class="n" data-p="2">Desc. préstamos</th><th class="n" data-p="0">Desc. otros</th><th></th></tr>
    </thead>
-   <tbody>${rows}</tbody><tfoot><tr><td></td><td></td><td>TOTALES S/. (${R.length})</td><td class="n">${tMm(T(r=>num(r.f.sueldo)))}</td><td></td><td class="n">${tMm(T(r=>r.asig))}</td><td></td><td></td><td></td><td class="n">${tMm(T(r=>num(r.v.bono)))}</td><td class="n">${tMm(T(r=>num(r.v.movilidad)))}</td><td class="n">${tMm(T(r=>num(r.v.bonoProd)))}</td><td class="n">${tMm(T(r=>num(r.v.comision)))}</td><td class="n">${tMm(T(r=>num(r.v.otros)))}</td><td class="n">${tMm(T(r=>r.adS))}</td><td class="n">${tMm(T(r=>r.adC))}</td><td></td><td></td><td></td><td></td><td class="n">${tMm(T(r=>r.pre))}</td><td></td><td></td></tr></tfoot></table></div>
-   <p class="hint" style="margin:8px 0 0">Los datos del colaborador y los ingresos del mes se registran aquí en Control («Ver detalles» → «Editar»). Los adelantos se toman de la hoja Adelantos. Las cuotas de préstamos se toman de la hoja Préstamos. Pago de planilla de movilidad, vacaciones, CTS, gratificación y otros se completan en los siguientes pasos. Los aportes y el neto están en la tabla de abajo.</p></div>`+tNetoCard(R);
+   <tbody>${rows}</tbody><tfoot><tr><td></td><td></td><td>TOTALES S/. (${R.length})</td><td class="n">${tMm(T(r=>num(r.f.sueldo)))}</td><td></td><td class="n">${tMm(T(r=>r.asig))}</td><td></td><td></td><td></td><td class="n">${tMm(T(r=>num(r.v.bono)))}</td><td class="n">${tMm(T(r=>num(r.v.movilidad)))}</td><td class="n">${tMm(T(r=>num(r.v.bonoProd)))}</td><td class="n">${tMm(T(r=>num(r.v.comision)))}</td><td class="n">${tMm(T(r=>num(r.v.otros)))}</td><td class="n">${tMm(T(r=>r.adS))}</td><td class="n">${tMm(T(r=>r.adC))}</td><td class="n">${tMm(T(r=>num(r.v.dMov)))}</td><td class="n">${tMm(T(r=>num(r.v.dVac)))}</td><td class="n">${tMm(T(r=>num(r.v.dCts)))}</td><td class="n">${tMm(T(r=>num(r.v.dGrat)))}</td><td class="n">${tMm(T(r=>r.pre))}</td><td class="n">${tMm(T(r=>num(r.v.dOtros)))}</td><td></td></tr></tfoot></table></div>
+   <p class="hint" style="margin:8px 0 0">Los datos del colaborador y los ingresos del mes se registran aquí en Control («Ver detalles» → «Editar»). Los adelantos se toman de la hoja Adelantos. Las cuotas de préstamos se toman de la hoja Préstamos. Pago de planilla de movilidad, vacaciones, CTS, gratificación y otros descuentos se escriben en la ficha de cada colaborador («Ver detalles» → «Editar»). Los aportes y el neto están en la tabla de abajo.</p></div>`+tNetoCard(R);
 }
 function openFic(uid){
   if(tLock())return;
@@ -2036,11 +2102,15 @@ function openFic(uid){
    `<div class="fld"><label>Cargo u ocupación (viene de TaskFlow)</label><div>${f.cargo?esc(f.cargo):`<span class="hint">${noTF}</span>`}</div></div>`+
    fld('tf-modalidad','Modalidad',`<select id="tf-modalidad"><option value="">Elige</option>${TMOD.map(x=>`<option ${f.modalidad===x?'selected':''}>${x}</option>`).join('')}</select>`)+
    fld('tf-pension','Sistema de pensiones',`<select id="tf-pension"><option value="">Elige</option>${TPENS.map(x=>`<option ${f.pension===x?'selected':''}>${x}</option>`).join('')}</select>`)+
+   fld('tf-salud',`Sistema de salud${f.salud?'':' <span class="pill c">Falta</span>'}`,`<select id="tf-salud"><option value="">Elige</option>${TSAL.map(([k,t])=>`<option value="${k}" ${(f.salud||'ESSALUD')===k?'selected':''}>${t}</option>`).join('')}</select>`,'Aporte a cargo del empleador. Los porcentajes están en «Parámetros de planilla».'+(f.salud?'':' Viene marcado EsSalud, que es como se calculaba hasta ahora: cámbialo si corresponde y guarda.'))+
    fld('tf-ingreso','Fecha de ingreso',`<input id="tf-ingreso" type="date" value="${esc(f.ingreso||'')}">`)+
    fld('tf-cese','Fecha de cese',`<input id="tf-cese" type="date" value="${esc(f.cese||'')}">`,'Déjala vacía si sigue trabajando.')+
-   `<div class="fld full"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="tf-asig" ${f.asigFam?'checked':''}> Le corresponde asignación familiar (RMV × ${nf(tCfg().asig)}%)</label></div>`+
-   `<div class="fld full"><b>Ingresos de ${esc(mes)}</b></div>`+
-   fld('tf-bono','Bono (S/)',numI('tf-bono',v.bono))+fld('tf-mov','Movilidad (S/)',numI('tf-mov',v.movilidad))+fld('tf-bprod','Bono de productividad (S/)',numI('tf-bprod',v.bonoProd))+fld('tf-com','Comisión (S/)',numI('tf-com',v.comision))+fld('tf-otros','Otros ingresos (S/)',numI('tf-otros',v.otros));
+   `<div class="fld full"><label class="checks" style="gap:8px;align-items:center;font-weight:400;flex-wrap:nowrap"><input type="checkbox" id="tf-asig" ${f.asigFam?'checked':''} style="width:auto"><span>Le corresponde asignación familiar (RMV × ${nf(tCfg().asig)}%)</span></label></div>`+
+   (()=>{/* ingresos y descuentos del mes: plegados; se abren solos si ya tienen algún monto */
+     const IN=[['bono','tf-bono','Bono'],['movilidad','tf-mov','Movilidad'],['bonoProd','tf-bprod','Bono de productividad'],['comision','tf-com','Comisión'],['otros','tf-otros','Otros ingresos']];
+     const grp=(tit,L,hint)=>{const tot=L.reduce((a,[k])=>a+(num(v[k])||0),0),n=L.filter(([k])=>num(v[k])>0).length;
+       return `<details class="fgrp" ${n?'open':''}><summary><span>${tit}</span><span class="small">${n?n+' con monto · '+money(tot,'PEN',2):'Sin montos · toca para agregar'}</span></summary><div class="fgrid">${hint?`<div class="hint" style="grid-column:1/-1">${hint}</div>`:''}${L.map(([k,id,t])=>fld(id,t+' (S/)',numI(id,v[k]))).join('')}</div></details>`};
+     return grp('Ingresos de '+esc(mes),IN)+grp('Descuentos de '+esc(mes),TDESC,'Los adelantos de sueldo y de comisión salen de la hoja Adelantos, y la cuota de préstamo, de la hoja Préstamos.')})();
   openModal('Ficha · '+(e.name||''),body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`);
   const fm=$('#mf');fm.dataset.kind='tf';fm.dataset.id=uid;
 }
@@ -2048,19 +2118,26 @@ function saveFic(){
   clearErrs();let ok=true;const uid=$('#mf').dataset.id,e=tEmpList().find(x=>x.id===uid),raw=tFicRaw(uid),sueldo=num(gv('tf-sueldo'));
   if(gv('tf-sueldo')&&!(sueldo>=0)){setErr('tf-sueldo','Escribe un importe válido.');ok=false}
   const ing=gv('tf-ingreso'),ces=gv('tf-cese');
+  if(!gv('tf-salud')){setErr('tf-salud','Elige el sistema de salud.');ok=false}
   if(ing&&!okIso(ing)){setErr('tf-ingreso','Fecha no válida.');ok=false}
   if(ces&&!okIso(ces)){setErr('tf-cese','Fecha no válida.');ok=false}
   if(ing&&ces&&ces<ing){setErr('tf-cese','El cese no puede ser antes del ingreso.');ok=false}
   const vn=id=>{const n=num(gv(id));return n&&n>0?Math.round(n*100)/100:0};
-  if(!ok)return;
+  ['tf-bono','tf-mov','tf-bprod','tf-com','tf-otros',...TDESC.map(x=>x[1])].forEach(id=>{const x=gv(id);if(x&&!(num(x)>=0)){setErr(id,'Escribe un importe válido (0 o más).');ok=false}});
+  if(!ok){document.querySelectorAll('#mf details.fgrp').forEach(d=>{if(d.querySelector('.err:not(:empty)'))d.open=true});const e=document.querySelector('#mf .err:not(:empty)');if(e)e.scrollIntoView({block:'center',behavior:'smooth'});return}
   persist(()=>Promise.all([
-    Store.set(TCOLS.fic,uid,{userId:uid,name:e?e.name:'',dni:raw.dni||'',cargo:raw.cargo||'',sueldo:sueldo||0,modalidad:gv('tf-modalidad'),pension:gv('tf-pension'),ingreso:ing,cese:ces,asigFam:$('#tf-asig').checked}),
-    Store.set(TCOLS.vars,S.t.month+'_'+uid,{userId:uid,month:S.t.month,bono:vn('tf-bono'),movilidad:vn('tf-mov'),bonoProd:vn('tf-bprod'),comision:vn('tf-com'),otros:vn('tf-otros')})]),'Ficha guardada');
+    Store.set(TCOLS.fic,uid,{userId:uid,name:e?e.name:'',dni:raw.dni||'',cargo:raw.cargo||'',sueldo:sueldo||0,modalidad:gv('tf-modalidad'),pension:gv('tf-pension'),salud:gv('tf-salud'),ingreso:ing,cese:ces,asigFam:$('#tf-asig').checked}),
+    Store.set(TCOLS.vars,S.t.month+'_'+uid,{userId:uid,month:S.t.month,bono:vn('tf-bono'),movilidad:vn('tf-mov'),bonoProd:vn('tf-bprod'),comision:vn('tf-com'),otros:vn('tf-otros'),...Object.fromEntries(TDESC.map(([k,id])=>[k,vn(id)]))})]),'Ficha guardada');
 }
 function openCfgT(){
   if(tLock())return;
   const C=tCfg(),n=(id,v,st='0.01')=>`<input id="${id}" type="number" min="0" step="${st}" inputmode="decimal" value="${esc(v)}">`;
-  const body=fld('tc-rmv','RMV (S/)',n('tc-rmv',C.rmv))+fld('tc-asig','Asignación familiar (% de la RMV)',n('tc-asig',C.asig))+fld('tc-onp','SNP / ONP (%)',n('tc-onp',C.onp))+fld('tc-ess','EsSalud (%)',n('tc-ess',C.essalud))+fld('tc-sctr','SCTR (%)',n('tc-sctr',C.sctr))+
+  const body=fld('tc-rmv','RMV (S/)',n('tc-rmv',C.rmv))+fld('tc-asig','Asignación familiar (% de la RMV)',n('tc-asig',C.asig))+fld('tc-onp','SNP / ONP (%)',n('tc-onp',C.onp))+fld('tc-sctr','SCTR (%)',n('tc-sctr',C.sctr))+
+   `<div class="fld full"><b>Sistemas de salud (aporte del empleador)</b><div class="hint">Cada trabajador elige el suyo en su ficha.</div></div>`+
+   fld('tc-ess','EsSalud, régimen general (%)',n('tc-ess',C.essalud),'Sobre el total de ingresos. Ley 26790: 9%.')+
+   fld('tc-eagr','EsSalud agrario (%)',n('tc-eagr',C.essAgr),'Empresas agrarias pequeñas (hasta 100 trabajadores o ventas de hasta 1,700 UIT): 6% hasta dic. 2028; las grandes, 9%.')+
+   fld('tc-epsc','Crédito EPS (% del aporte EsSalud)',n('tc-epsc',C.epsCred),'Con EPS se paga el mismo aporte de EsSalud: el 25% (2.25% del ingreso) va a la EPS y el resto a EsSalud. El costo del plan EPS va aparte.')+
+   fld('tc-sis','SIS Microempresas (S/ por trabajador al mes)',n('tc-sis',C.sisMonto),'Solo microempresas con REMYPE (régimen semicontributivo, el Estado subsidia la otra mitad).')+
    (window.EMP?EMP.field('tc',C):'')+
    TAFP.map(a=>`<div class="fld full"><b>${a}</b></div>`+fld('tc-ap-'+a,'Aporte obligatorio (%)',n('tc-ap-'+a,C.afp[a].ap))+fld('tc-co-'+a,'Comisión % sobre R.A.',n('tc-co-'+a,C.afp[a].com))+fld('tc-pr-'+a,'Prima de seguro (%)',n('tc-pr-'+a,C.afp[a].pri))).join('');
   openModal('Parámetros de planilla',body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`);
@@ -2068,11 +2145,11 @@ function openCfgT(){
 }
 function saveCfgT(){
   clearErrs();let ok=true;const g=id=>num(gv(id));
-  ['tc-rmv','tc-asig','tc-onp','tc-ess','tc-sctr',...TAFP.flatMap(a=>['tc-ap-'+a,'tc-co-'+a,'tc-pr-'+a])].forEach(id=>{const v=g(id);if(v==null||!(v>=0)){setErr(id,'Escribe un número válido.');ok=false}});
+  ['tc-rmv','tc-asig','tc-onp','tc-ess','tc-eagr','tc-epsc','tc-sis','tc-sctr',...TAFP.flatMap(a=>['tc-ap-'+a,'tc-co-'+a,'tc-pr-'+a])].forEach(id=>{const v=g(id);if(v==null||!(v>=0)){setErr(id,'Escribe un número válido.');ok=false}});
   const em=window.EMP?EMP.pick('tc'):null;if(!em)ok=false;
   if(!ok)return;
   const afp={};TAFP.forEach(a=>{afp[a]={ap:g('tc-ap-'+a),com:g('tc-co-'+a),pri:g('tc-pr-'+a)}});
-  persist(()=>Store.set(TCOLS.cfg,'planilla',{rmv:g('tc-rmv'),asig:g('tc-asig'),onp:g('tc-onp'),essalud:g('tc-ess'),sctr:g('tc-sctr'),...em,afp}),'Parámetros guardados');
+  persist(()=>Store.set(TCOLS.cfg,'planilla',{rmv:g('tc-rmv'),asig:g('tc-asig'),onp:g('tc-onp'),essalud:g('tc-ess'),essAgr:g('tc-eagr'),epsCred:g('tc-epsc'),sisMonto:g('tc-sis'),sctr:g('tc-sctr'),...em,afp}),'Parámetros guardados');
 }
 
 const tMesDif=(a,b)=>{const [y1,m1]=a.split('-').map(Number),[y2,m2]=b.split('-').map(Number);return (y2-y1)*12+(m2-m1)};
@@ -2220,10 +2297,10 @@ async function exportT(){
   const H2=H1+N+2;header(H2,false,['TOTAL HORAS','HORAS TARDANZA','HORAS LABORADAS']);sh.heights[H2]=192.75;
   emps.forEach((e,i)=>{const r=H2+1+i;
     put(sh,r,1,e.n,base);put(sh,r,2,String(e.name||'').toUpperCase(),base);xf(sh,r,e,false);
-    days.forEach((d,k)=>{const x=e.d[d],c=x&&x.code;const v=!c?'':(c==='A'||c==='FT'||c==='DT')?tHoras(x.worked_min):c;cell(r,7+k,v,x)});
-    put(sh,r,38,tHoras(e.s.requerido_min),base);
-    put(sh,r,39,e.s.tardanza_min==null?'':{v:e.s.tardanza_min/1440,s:{nf:'h:mm'}},base);
-    put(sh,r,40,tHoras(e.s.trabajado_min),base);sh.heights[r]=14.25;
+    days.forEach((d,k)=>{const x=e.d[d],c=x&&x.code;const v=!c?'':(c==='A'||c==='FT'||c==='DT')?xHP(x.worked_min):c;cell(r,7+k,v,x)});
+    put(sh,r,38,xHP(e.s.requerido_min),base);
+    put(sh,r,39,xHP(e.s.tardanza_min),base);
+    put(sh,r,40,xHP(e.s.trabajado_min),base);sh.heights[r]=14.25;
   });
   const st=newSheet('TARDANZAS',{});const sc=[];sc[0]=6.33;sc[1]=33.53;sc[2]=13.13;sc[3]=8.43;for(let i=0;i<31;i++)sc[4+i]=4.53;st.cols=sc;
   const rot2={h:'center',v:'center',rot:90};
@@ -2233,15 +2310,15 @@ async function exportT(){
   put(st,2,36,null,{bd});put(st,2,37,'TOTAL HORAS',{font:{sz:11},bd,al:rot2});st.heights[2]=153.75;
   emps.forEach((e,i)=>{const r=3+i;put(st,r,1,e.n,base);put(st,r,2,String(e.name||'').toUpperCase(),base);xf(st,r,e,'x');
     days.forEach((d,k)=>{const x=e.d[d];put(st,r,5+k,x&&x.late_min?x.late_min:null,base)});
-    put(st,r,36,e.s.tardanza_min==null?null:e.s.tardanza_min,base);put(st,r,37,e.s.tardanza_min==null?null:{v:e.s.tardanza_min/1440,s:{nf:'h:mm'}},base)});
+    put(st,r,36,e.s.tardanza_min==null?null:e.s.tardanza_min,base);put(st,r,37,e.s.tardanza_min==null?null:xHP(e.s.tardanza_min),base)});
   const sx=newSheet('HORAS EXTRA',{});const xc=[];xc[0]=5;xc[1]=33.5;xc[2]=13.13;xc[3]=8.43;for(let i=0;i<31;i++)xc[4+i]=4.5;sx.cols=xc;
   put(sx,2,1,'Cod.',{font:{sz:11,b:true},bd,al:{h:'center',v:'bottom'}});put(sx,2,2,'Apellidos y Nombres',{font:{sz:11,b:true},bd,al:{h:'center',v:'bottom'}});
   put(sx,2,3,'Fecha Ingreso Lab.',{font:{sz:11},bd,al:rot2});put(sx,2,4,'FECHA DE CESE',{font:{sz:11},bd,al:rot2});
   days.forEach((d,i)=>{const w=new Date(y,m-1,i+1).getDay();put(sx,2,5+i,{v:XLX.serial(d),s:{nf:NF}},{font:{sz:11,c:w===0?'FF0000':undefined},bd,al:rot2})});
   put(sx,2,36,'TOTAL HORAS',{font:{sz:11},bd,al:rot2});sx.heights[2]=153.75;
   emps.forEach((e,i)=>{const r=3+i;put(sx,r,1,e.n,base);put(sx,r,2,String(e.name||'').toUpperCase(),base);xf(sx,r,e,'x');
-    days.forEach((d,k)=>{const x=e.d[d];put(sx,r,5+k,x&&x.extra_min?(S.t.dec?tHoras(x.extra_min):{v:x.extra_min/1440,s:{nf:'h:mm'}}):null,base)});
-    put(sx,r,36,e.s.extras_min==null?null:(S.t.dec?tHoras(e.s.extras_min):{v:e.s.extras_min/1440,s:{nf:'[h]:mm'}}),base)});
+    days.forEach((d,k)=>{const x=e.d[d];put(sx,r,5+k,x&&x.extra_min?(S.t.dec?tHoras(x.extra_min):xHP(x.extra_min)):null,base)});
+    put(sx,r,36,e.s.extras_min==null?null:(S.t.dec?tHoras(e.s.extras_min):xHP(e.s.extras_min)),base)});
   const sa=newSheet('ADELANTOS',{});const ac=[];ac[1]=26.1;ac[3]=8.3;ac[4]=5.3;sa.cols=ac;
   const byA={};tAdeMes().filter(x=>x.tipo!=='COMISION').forEach(x=>{const k=x.userId+'|'+x.fecha;byA[k]=(byA[k]||0)+(num(x.monto)||0)});
   put(sa,2,1,'Cod.',{font:{sz:11,b:true},bd,al:{h:'center',v:'bottom'}});put(sa,2,2,'Apellidos y Nombres',{font:{sz:11,b:true},bd,al:{h:'center',v:'bottom'}});
@@ -2284,16 +2361,16 @@ async function exportT(){
     put(sp,r,5,num(f.sueldo)>0?num(f.sueldo):null,{...B9,nf:MS});put(sp,r,6,f.cargo||null,B9);put(sp,r,7,q.asig||null,{...B9,nf:MS});put(sp,r,8,f.modalidad||null,B9);put(sp,r,9,f.pension||null,B9);
     put(sp,r,10,f.ingreso?DT(f.ingreso,B9,'m/d/yyyy'):null,B9);
     [[11,v.bono],[12,v.movilidad],[13,v.bonoProd],[14,v.comision],[15,v.otros]].forEach(([c,x])=>put(sp,r,c,num(x)>0?num(x):null,{...B9,fill:PINK,nf:'#,##0.00'}));
-    put(sp,r,16,q.adS||null,{...B9,nf:'#,##0.00'});put(sp,r,17,q.adC||null,{...B9,nf:'#,##0.00'});for(let c=18;c<=23;c++)put(sp,r,c,c===22&&q.pre?q.pre:null,c===22?{...B9,nf:'#,##0.00'}:B9)});
+    put(sp,r,16,q.adS||null,{...B9,nf:'#,##0.00'});put(sp,r,17,q.adC||null,{...B9,nf:'#,##0.00'});[[18,v.dMov],[19,v.dVac],[20,v.dCts],[21,v.dGrat],[22,q.pre],[23,v.dOtros]].forEach(([c,x])=>put(sp,r,c,num(x)>0?num(x):null,{...B9,nf:'#,##0.00'}))});
   const rt=16+R.length,TT={font:fb(9,true),bd:'thin',al:{h:'center',v:'center',w:true}},TS=k=>{const t=R.reduce((a,q)=>a+(k(q)||0),0);return t?{v:Math.round(t*100)/100,s:{nf:'#,##0.00'}}:null};
   put(sp,rt,2,'TOTALES S/.',TT);merge(sp,rt,2,rt,9,TT);put(sp,rt,5,TS(q=>num(q.f.sueldo)),TT);put(sp,rt,7,TS(q=>q.asig),TT);put(sp,rt,10,null,TT);
   put(sp,rt,11,TS(q=>num(q.v.bono)),TT);put(sp,rt,12,TS(q=>num(q.v.movilidad)),TT);put(sp,rt,13,TS(q=>num(q.v.bonoProd)),TT);put(sp,rt,14,TS(q=>num(q.v.comision)),TT);put(sp,rt,15,TS(q=>num(q.v.otros)),TT);
-  put(sp,rt,16,TS(q=>q.adS),TT);put(sp,rt,17,TS(q=>q.adC),TT);for(let c=18;c<=23;c++)put(sp,rt,c,c===22?TS(q=>q.pre):null,TT);
+  put(sp,rt,16,TS(q=>q.adS),TT);put(sp,rt,17,TS(q=>q.adC),TT);[[18,q=>num(q.v.dMov)],[19,q=>num(q.v.dVac)],[20,q=>num(q.v.dCts)],[21,q=>num(q.v.dGrat)],[22,q=>q.pre],[23,q=>num(q.v.dOtros)]].forEach(([c,k])=>put(sp,rt,c,TS(k),TT));
 
   const sn=newSheet('APORTES Y NETO',{});sn.cols=[7,36,12,14,14,12,12,14,12,14,14,14];
   const NH={font:{sz:11,b:true},bd:'thin',al:{h:'center',v:'center',w:true}},NB={font:{sz:11},bd:'thin',al:{h:'center'}},NM={font:{sz:11},bd:'thin',al:{h:'center'},nf:'#,##0.00'},NT={font:{sz:11,b:true},bd:'thin',al:{h:'center'},nf:'#,##0.00'};
   put(sn,1,1,'APORTES Y NETO A PAGAR - '+MESES_FULL[m-1]+' '+y,{font:{sz:12,b:true}});
-  ['ORDEN','APELLIDOS Y NOMBRES','PENSION','TOTAL INGRESOS','APORTE OBLIGATORIO / ONP','COMISION AFP','PRIMA DE SEGURO','TOTAL APORTES','DESCUENTOS','NETO A PAGAR','ESSALUD (EMPLEADOR)','SCTR (EMPLEADOR)'].forEach((t,i)=>put(sn,3,1+i,t,NH));sn.heights[3]=32;
+  ['ORDEN','APELLIDOS Y NOMBRES','PENSION','TOTAL INGRESOS','APORTE OBLIGATORIO / ONP','COMISION AFP','PRIMA DE SEGURO','TOTAL APORTES','DESCUENTOS','NETO A PAGAR','SALUD (EMPLEADOR)','SCTR (EMPLEADOR)'].forEach((t,i)=>put(sn,3,1+i,t,NH));sn.heights[3]=32;
   const tot={ing:0,ob:0,co:0,pr:0,ap:0,desc:0,neto:0,ess:0,sctr:0};
   R.forEach((q,i)=>{const r=4+i,c=tNeto(q);put(sn,r,1,q.e.n,NB);put(sn,r,2,String(q.e.name||'').toUpperCase(),NB);put(sn,r,3,q.f.pension||null,NB);
     ['ing','ob','co','pr','ap','desc','neto','ess','sctr'].forEach((k,j)=>{if(c)tot[k]+=c[k];put(sn,r,4+j,c?c[k]:null,NM)})});
@@ -2316,6 +2393,7 @@ function readHash(){
   const h=location.hash.slice(1);if(!h)return;
   const [m,t]=h.split('-');
   if(MODULES.some(x=>x.id===m))S.mod=m;
+  if(m==='proyectos'&&t==='clientes'){S.mod='clientes';return} // la pestaña Clientes pasó a su propio apartado
   if(t&&m==='proyectos'&&TABS.some(x=>x[0]===t))S.tab=t;
   if(t&&m==='kardex'&&KTABS.some(x=>x[0]===t))S.k.tab=t;
   if(t&&m==='alquileres'&&ATABS.some(x=>x[0]===t))S.a.tab=t;
@@ -2372,15 +2450,15 @@ function renderCore(){
   S.C=compute();S.KC=computeK();S.AC=computeA();S.BC=computeB();
   renderSide();
   const main=$('#main');
-  if(S.mod==='proyectos')main.innerHTML=viewProyectos();else if(S.mod==='kardex')main.innerHTML=viewKardex();else if(S.mod==='alquileres')main.innerHTML=viewAlq();else if(S.mod==='banco')main.innerHTML=viewBanco();else if(S.mod==='tareo'){main.innerHTML=viewTareo();tEnsure()}else if(S.mod==='ventas')main.innerHTML=window.VB?VB.view():'<div class="empty"><b>Cargando…</b></div>';else if(S.mod==='empresas')main.innerHTML=window.EMP?EMP.view():'<div class="empty"><b>Cargando…</b></div>';else main.innerHTML=viewPending(MODULES.find(m=>m.id===S.mod));
+  if(S.mod==='proyectos')main.innerHTML=viewProyectos();else if(S.mod==='kardex')main.innerHTML=viewKardex();else if(S.mod==='alquileres')main.innerHTML=viewAlq();else if(S.mod==='banco')main.innerHTML=viewBanco();else if(S.mod==='tareo'){main.innerHTML=viewTareo();tEnsure()}else if(S.mod==='ventas')main.innerHTML=window.VB?VB.view():'<div class="empty"><b>Cargando…</b></div>';else if(S.mod==='clientes')main.innerHTML=window.VB&&VB.clientesView?VB.clientesView():'<div class="empty"><b>Cargando…</b></div>';else if(S.mod==='empresas')main.innerHTML=!(S.t.who&&S.t.who.admin)?'<div class="empty"><b>Solo para administradores</b><span>El apartado Empresas lo gestiona el administrador.</span></div>':window.EMP?EMP.view():'<div class="empty"><b>Cargando…</b></div>';else main.innerHTML=viewPending(MODULES.find(m=>m.id===S.mod));
   cardTables();fitTables();
   if(lastFocus){const el=main.querySelector('[data-fk="'+lastFocus+'"]');if(el){el.focus();try{if(el.type==='text'||el.type==='search'){const n=el.value.length;el.setSelectionRange(n,n)}else el.select()}catch(e){}}}
 }
 function renderSide(){
   const nA=S.C.alerts.filter(a=>a.sev!=='i').length;
   const nT=tRevisar(),nK=S.KC?S.KC.alerts.filter(a=>a.sev!=='i').length:0,nQ=S.AC?S.AC.alerts.filter(a=>a.sev!=='i').length:0,nB=S.BC?S.BC.alerts.filter(a=>a.sev!=='i').length:0;
-  $('#mods').innerHTML=MODULES.map(m=>`<li><button class="mod ${m.live?'live':''}" data-act="mod" data-id="${m.id}" ${S.mod===m.id?'aria-current="page"':''}>
-    <span class="dot"></span><span>${esc(m.name)}</span>${m.live?(((m.id==='kardex'?nK:m.id==='alquileres'?nQ:m.id==='banco'?nB:m.id==='tareo'?nT:m.id==='ventas'?(window.VB?VB.count():0):m.id==='empresas'?(window.EMP?EMP.count():0):nA))?`<span class="cnt" title="Hallazgos por revisar">${m.id==='kardex'?nK:m.id==='alquileres'?nQ:m.id==='banco'?nB:m.id==='tareo'?nT:m.id==='ventas'?(window.VB?VB.count():0):m.id==='empresas'?(window.EMP?EMP.count():0):nA}</span>`:''):'<span class="tag">Pendiente</span>'}</button></li>`).join('');
+  $('#mods').innerHTML=MODULES.filter(m=>m.id!=='empresas'||(S.t.who&&S.t.who.admin)).map(m=>`<li><button class="mod ${m.live?'live':''}" data-act="mod" data-id="${m.id}" ${S.mod===m.id?'aria-current="page"':''}>
+    <span class="dot"></span><span>${esc(m.name)}</span>${m.live?(((m.id==='kardex'?nK:m.id==='alquileres'?nQ:m.id==='banco'?nB:m.id==='tareo'?nT:m.id==='ventas'?(window.VB?VB.count():0):m.id==='clientes'?(window.VB&&VB.cliCount?VB.cliCount():0):m.id==='empresas'?(window.EMP?EMP.count():0):nA))?`<span class="cnt" title="Hallazgos por revisar">${m.id==='kardex'?nK:m.id==='alquileres'?nQ:m.id==='banco'?nB:m.id==='tareo'?nT:m.id==='ventas'?(window.VB?VB.count():0):m.id==='clientes'?(window.VB&&VB.cliCount?VB.cliCount():0):m.id==='empresas'?(window.EMP?EMP.count():0):nA}</span>`:''):'<span class="tag">Pendiente</span>'}</button></li>`).join('');
   $('#store').className='store'+(Store.mode==='local'?' local':'');
   $('#store').innerHTML=Store.mode==='pending'?'<i></i><span>Conectando…</span>':Store.mode==='db'?'<i></i><span>Los datos se guardan solos y se ven desde cualquier dispositivo con acceso.</span>':'<i></i><span>Los datos se guardan solo en este navegador.</span>';
 }
@@ -2426,7 +2504,13 @@ function tResumen(){
     <div class="track" role="img" aria-label="${esc(p.nombre)}: ${nf(m.avance*100,1)} por ciento vendido"><div class="fill ${m.pend<0?'over':''}" style="width:${w}%"></div></div></div>`}).join('')||'<p class="hint">Sin proyectos de lotización o habilitación.</p>';
   const mz=C.porMz.length?`<div class="scroll"><table><thead><tr><th>Proyecto</th><th>Manzana / etapa</th><th class="n">Lotes</th><th class="n">Importe</th><th class="n">Por lote</th></tr></thead><tbody>${C.porMz.map(o=>`<tr><td>${esc(C.pName(o.pid))}</td><td class="mono">${esc(o.mz)||'<span class="small">sin definir</span>'}</td><td class="n">${o.n}</td><td class="n">${money(o.imp,'PEN',0)}</td><td class="n">${o.n?money(o.imp/o.n,'PEN',0):'-'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Aún no hay escrituras registradas.</p>';
   const top=C.alerts.filter(a=>a.sev!=='i').slice(0,5).map(a=>`<div class="alert"><span class="pill ${a.sev}">${SEV[a.sev].n}</span><div><b>${esc(a.t)}</b>${a.d?`<span class="d">${esc(a.d)}</span>`:''}</div><button class="btn sm" data-act="go" data-i="${C.alerts.indexOf(a)}">Revisar</button></div>`).join('');
-  return kpis+`<div class="grid2">
+  const CP=window.VB&&VB.cobroProy?VB.cobroProy():[];
+  const cobro=CP.length?(()=>{const t=CP.reduce((a,o)=>({precio:a.precio+o.precio,cobrado:a.cobrado+o.cobrado,saldo:a.saldo+o.saldo,n:a.n+o.n}),{precio:0,cobrado:0,saldo:0,n:0});
+    return `<div class="card"><h2>Avance de cobro por proyecto</h2><p class="sub">Lotes con cliente en Ventas y boletas: precio, lo cobrado con boletas (y lo pagado antes) y el saldo.</p>
+    ${CP.map(o=>{const w=o.precio?Math.max(0,Math.min(100,o.cobrado/o.precio*100)):0;return `<div class="prog" title="${esc(o.nombre)}: ${nf(w,1)}% cobrado"><div class="prog-top"><span class="nm">${esc(o.nombre)}</span><span class="mono">${nf(w,1)}%</span></div><div class="track" role="img" aria-label="${esc(o.nombre)}: ${nf(w,1)} por ciento cobrado"><div class="fill" style="width:${w}%"></div></div></div>`}).join('')}
+    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Proyecto</th><th class="n">Lotes</th><th class="n" data-p="1">Precio</th><th class="n" data-p="2">Cobrado</th><th class="n" data-p="3">Saldo</th></tr></thead><tbody>${CP.map(o=>`<tr><td class="wrap">${esc(o.nombre)}${o.venc?`<span class="small" style="color:var(--bad)">${o.venc} lote${o.venc>1?'s':''} con cuota vencida</span>`:''}</td><td class="n">${nf(o.n)}</td><td class="n">${money(o.precio)}</td><td class="n">${money(o.cobrado)}</td><td class="n"><b>${money(o.saldo)}</b></td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Totales</td><td class="n">${nf(t.n)}</td><td class="n">${money(t.precio)}</td><td class="n">${money(t.cobrado)}</td><td class="n">${money(t.saldo)}</td></tr></tfoot></table></div></div>`})():'';
+  return kpis+cobro+`<div class="grid2">
     <div class="card"><h2>Avance de ventas por proyecto</h2>${prog}</div>
     <div class="card"><h2>Escrituras por mes</h2><p class="sub">Importe de venta con escritura, ${fdate(S.cfg.periodoDesde)} al ${fdate(S.cfg.periodoHasta)}</p>${chartMeses(C)}</div></div>
   <div class="grid2"><div class="card"><h2>Ventas por manzana</h2>${mz}</div>
@@ -2467,7 +2551,7 @@ function tProyectos(){
   const head=`<div class="toolbar"><span class="hint">Lista de proyectos: nombre, tipo, fecha de adquisición, importe, modalidad y observaciones.</span><button class="btn primary" data-act="new-p">Nuevo proyecto</button></div>`;
   if(!S.proyectos.length)return emptyProy();
   const rows=S.proyectos.slice().sort((a,b)=>(num(a.orden)||99)-(num(b.orden)||99)||cmpTxt(a.nombre,b.nombre)).map((p,i)=>`<tr>
-    <td class="n">${i+1}</td><td class="wrap"><b>${esc(p.nombre)}</b>${esLote(p)&&ldet(p).length!==(num(p.lotesTotal)||0)?'<span class="small warn">Falta registrar los lotes ('+ldet(p).length+' de '+nf(num(p.lotesTotal)||0)+')</span>':''}</td><td class="wrap">${esc(tipoTxt(p))}</td>
+    <td class="n">${i+1}</td><td class="wrap"><b>${esc(p.nombre)}</b>${p.prueba?' <span class="pill m">Prueba</span>':''}<span class="small">${window.EMP&&EMP.get(p.empresaId)?esc(EMP.get(p.empresaId).nombre):'<span class="warn">Sin empresa</span>'}</span>${esLote(p)&&ldet(p).length!==(num(p.lotesTotal)||0)?'<span class="small warn">Falta registrar los lotes ('+ldet(p).length+' de '+nf(num(p.lotesTotal)||0)+')</span>':''}</td><td class="wrap">${esc(tipoTxt(p))}</td>
     <td class="n">${money(p.importe,p.moneda)}${p.monedaConfirmada===true?'':'<span class="small warn">moneda sin confirmar</span>'}</td>
     <td class="act">${detBtn('p',p.id)}</td></tr>`).join('');
   const T=C.T;
@@ -2500,7 +2584,12 @@ function tEscrituras(){
   const f=S.fEsc;const list=C.esc.filter(e=>!f||e.proyectoId===f);
   const opts=`<option value="">Todos los proyectos</option>`+S.proyectos.map(p=>`<option value="${p.id}" ${f===p.id?'selected':''}>${esc(p.nombre)}</option>`).join('');
   const bar=`<div class="toolbar"><div class="grp"><label class="hint" for="fesc">Ver</label><select id="fesc" data-act-in="fesc" class="cell-in" style="width:auto;text-align:left">${opts}</select></div><button class="btn primary" data-act="new-e">Nueva escritura</button></div>`;
-  if(!C.esc.length)return bar+`<div class="empty"><b>Sin escrituras registradas</b><span>Si no hubo ventas con escritura entre el ${fdate(S.cfg.periodoDesde)} y el ${fdate(S.cfg.periodoHasta)}, queda como confirmación de que no hubo ventas.</span></div>`;
+  const ep=window.VB&&VB.escPend?VB.escPend():{sin:[],saldo:[]},epf=a=>a.filter(o=>!f||o.pid===f);
+  const epSin=epf(ep.sin),epSal=epf(ep.saldo);
+  const epRow=(o,btn)=>`<tr><td class="wrap"><b>${esc(o.cod)}</b> · ${esc(o.lote)}</td><td class="wrap">${esc(o.cli)}${o.doc?'<span class="small mono">'+esc(o.doc)+'</span>':''}</td><td class="n">${money(o.precio)}</td>${btn?`<td class="act"><button class="btn sm primary" data-act="e-from-lot" data-id="${o.id}">Registrar escritura</button></td>`:`<td class="n" style="color:var(--bad)">${money(o.saldo)}</td>`}</tr>`;
+  const epCard=(epSin.length?`<div class="card"><h2>Lotes pagados sin escritura <span class="pill a">${epSin.length}</span></h2><p class="sub">En Ventas y boletas ya se cobró todo el precio. «Registrar escritura» abre el formulario con el proyecto, el lote, el importe y el cliente.</p><div class="scroll"><table><thead><tr><th>Lote</th><th>Cliente</th><th class="n">Precio</th><th></th></tr></thead><tbody>${epSin.map(o=>epRow(o,true)).join('')}</tbody></table></div></div>`:'')
+    +(epSal.length?`<div class="card"><h2>Escrituras con saldo por cobrar <span class="pill a">${epSal.length}</span></h2><p class="sub">Tienen escritura registrada, pero en Ventas y boletas el cliente aún debe parte del precio.</p><div class="scroll"><table><thead><tr><th>Lote</th><th>Cliente</th><th class="n">Precio</th><th class="n">Saldo</th></tr></thead><tbody>${epSal.map(o=>epRow(o,false)).join('')}</tbody></table></div></div>`:'');
+  if(!C.esc.length)return bar+epCard+`<div class="empty"><b>Sin escrituras registradas</b><span>Si no hubo ventas con escritura entre el ${fdate(S.cfg.periodoDesde)} y el ${fdate(S.cfg.periodoHasta)}, queda como confirmación de que no hubo ventas.</span></div>`;
   const rows=list.map((e,i)=>`<tr><td class="n">${i+1}</td><td class="wrap">${esc(C.pName(e.proyectoId))}${e._nro?'<span class="small mono">escritura '+esc(e._nro)+'</span>':''}</td>
     <td class="n">${fdate(e.fecha)}${e._fuera?'<span class="small warn">fuera del periodo</span>':''}</td><td class="mono">${esc(zonaTxt(e))||'<span class="small">–</span>'}</td>
     <td class="wrap"><div class="chips">${e._l.map(l=>`<span class="chip ${e._dup.includes(l)?'dup':''}">${esc(l)}</span>`).join('')}</div></td>
@@ -2508,7 +2597,7 @@ function tEscrituras(){
     <td class="act">${detBtn('e',e.id)}</td></tr>`).join('');
   const n=list.reduce((a,e)=>a+e._n,0),imp=list.reduce((a,e)=>a+e._imp,0);
   const nEsc=new Set(list.map(e=>e._nro?e.proyectoId+'|'+e._nro.toUpperCase():e.id)).size;
-  return bar+`<div class="note">Cada fila es <b>un lote</b>. Si varios lotes se vendieron en la misma escritura, repite su N.° de escritura y su fecha (con "Guardar y agregar otro lote" se copian solos).</div><div class="scroll"><table><thead><tr><th class="n">N.°</th><th>Proyecto</th><th class="n">Fecha</th><th>Manzana / etapa</th><th>Lote</th><th class="n">Importe</th><th></th></tr></thead><tbody>${rows}</tbody>
+  return bar+epCard+`<div class="note">Cada fila es <b>un lote</b>. Si varios lotes se vendieron en la misma escritura, repite su N.° de escritura y su fecha (con "Guardar y agregar otro lote" se copian solos).</div><div class="scroll"><table><thead><tr><th class="n">N.°</th><th>Proyecto</th><th class="n">Fecha</th><th>Manzana / etapa</th><th>Lote</th><th class="n">Importe</th><th></th></tr></thead><tbody>${rows}</tbody>
   <tfoot><tr><td></td><td colspan="4">Total (${n} lotes · ${nEsc} escrituras)</td><td class="n">${money(imp)}</td><td></td></tr></tfoot></table></div>`;
 }
 
@@ -2657,11 +2746,17 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('.qhelp');
   if(qPT==='touch'||qPT==='pen'){const was=document.getElementById('qpop');if(was&&was._for===b)closeQHelp();else qHelp(b)}
 });
 window.addEventListener('scroll',closeQHelp,true);
+/* proyecto de prueba, o de una empresa marcada de prueba: fuera de reportes y cálculos */
+const projPrueba=p=>!!(p&&(p.prueba||(p.empresaId&&window.EMP&&(EMP.get(p.empresaId)||{}).prueba)));
+/* casillas «de prueba» + «mostrar sus registros» (proyectos, empresas y clientes; solo administrador) */
+function prBox(p,on,ver,lbl,txt){return `<div class="fld full"><label class="checks" style="gap:8px"><input type="checkbox" id="${p}-prueba" data-prbox="${p}" ${on?'checked':''} style="width:auto"><span><b>${lbl}</b> · ${txt||'sus boletas no se envían a SUNAT y no entran en totales ni reportes'}</span></label>
+ <label class="checks" id="${p}-pver-box" style="gap:8px;margin:6px 0 0 26px;${on?'':'display:none'}"><input type="checkbox" id="${p}-pver" ${ver?'checked':''} style="width:auto"><span>Mostrar sus registros (boletas, cobranza y cronogramas) en Ventas y boletas, marcados «Prueba»</span></label></div>`}
+document.addEventListener('change',ev=>{const t=ev.target,k=t&&t.dataset&&t.dataset.prbox;if(!k)return;const b=document.getElementById(k+'-pver-box');if(b)b.style.display=t.checked?'':'none'});
 function fld(id,label,inner,hint,full,help){help=help||HELPD[String(label).replace(/<[^>]*>/g,'').trim()];return `<div class="fld ${full?'full':''}">${help?`<div class="lbrow"><label for="${id}">${label}</label>${qBtn(label,help)}</div>`:`<label for="${id}">${label}</label>`}${inner}${hint?`<div class="hint">${hint}</div>`:''}<div class="err" id="e-${id}" role="alert"></div></div>`}
 function openModal(title,body,footR,footL=''){
   $('#modal').innerHTML=`<div class="overlay" id="ov"><form class="modal" id="mf" role="dialog" aria-modal="true" aria-label="${esc(title)}" novalidate>
    <header><h2>${esc(title)}</h2><button type="button" class="btn sm ghost" data-act="close" aria-label="Cerrar">Cerrar</button></header>
-   <div class="body">${body}</div><footer><div>${footL}</div><div class="r">${footR}</div></footer></form></div>`;
+   <div class="body">${body}</div>${footR||footL?`<footer><div>${footL}</div><div class="r">${footR}</div></footer>`:''}</form></div>`;
   const first=$('#mf input:not([type=checkbox]),#mf select,#mf textarea');if(first)first.focus();
 }
 const detBtn=(k,id)=>`<button class="btn sm" data-act="detail" data-k="${k}" data-id="${esc(id)}">Ver detalles</button>`;
@@ -2669,7 +2764,7 @@ const dv=v=>(v===''||v==null||v===false)?'<span class="small">—</span>':v;
 function openDetail(k,id){
   const fn=DET[k],d=fn&&fn(id);if(!d)return;
   openModal(d.t,`<dl class="dl">${d.r.map(([l,v])=>`<dt>${l}</dt><dd>${dv(v)}</dd>`).join('')}</dl>`,
-    `<button type="button" class="btn" data-act="close">Cerrar</button>${d.e?`<button type="button" class="btn primary" data-act="${d.e[0]}" data-id="${esc(d.e[1])}">${d.e[2]||'Editar'}</button>`:''}`);
+    `${d.e?`<button type="button" class="btn primary" data-act="${d.e[0]}" data-id="${esc(d.e[1])}">${d.e[2]||'Editar'}</button>`:''}`);
 }
 /* ---------- estado de cada registro: punto amarillo = incompleto, verde = completo ---------- */
 const hasV=v=>v!=null&&String(v).trim()!=='';
@@ -2708,7 +2803,7 @@ function recMissing(k,id){
     need(hasV(m.fecha),'fecha');need(hasV(m.desc),'descripción');need((m._m||0)>0,'importe');need(hasV(m.docTipo),'comprobante');need(hasV(m.docSerie),'serie-número');need(hasV(m.tercDoc),'DNI o RUC');need(hasV(m.tercNombre),'proveedor o trabajador')}
   else if(k==='ta'){const x=tAdeList().find(r=>r.id===id);if(!x)return null;need(hasV(x.fecha),'fecha');need(hasV(x.userId),'colaborador');need((num(x.monto)||0)>0,'importe');need(hasV(x.tipo),'tipo de adelanto')}
   else if(k==='tp'){const x=tPreList().find(r=>r.id===id);if(!x)return null;need(hasV(x.fecha),'fecha');need(hasV(x.userId),'colaborador');need((num(x.monto)||0)>0,'monto');need((num(x.cuotas)||0)>0,'n.° de cuotas');need(hasV(x.primerMes),'mes de la primera cuota')}
-  else if(k==='tf'){const f=tFic(id);need(hasV(f.dni),'DNI');need((num(f.sueldo)||0)>0,'remuneración básica');need(hasV(f.cargo),'cargo u ocupación');need(hasV(f.modalidad),'modalidad');need(hasV(f.pension),'sistema de pensiones');need(hasV(f.ingreso),'fecha de ingreso')}
+  else if(k==='tf'){const f=tFic(id);need(hasV(f.dni),'DNI');need((num(f.sueldo)||0)>0,'remuneración básica');need(hasV(f.cargo),'cargo u ocupación');need(hasV(f.modalidad),'modalidad');need(hasV(f.pension),'sistema de pensiones');need(hasV(f.salud),'sistema de salud');need(hasV(f.ingreso),'fecha de ingreso')}
   else return null;
   return out;
 }
@@ -2722,14 +2817,14 @@ const DET={
   if(!c)return {t:'Aportes y neto · '+(q.e.name||''),e:['t-edit-f',id],r:[...base,['Estado','Falta completar la ficha (remuneración básica y sistema de pensiones) para calcular los aportes y el neto.']]};
   const pc=f.pension==='ONP'?'ONP '+nf(C.onp)+'%':(afp?'Aporte '+nf(afp.ap)+'% · comisión '+nf(afp.com)+'% · prima '+nf(afp.pri,2)+'%':'');
   return {t:'Aportes y neto · '+(q.e.name||''),e:['t-edit-f',id],r:[...base,['Total ingresos',m(c.ing)],['Porcentajes de pensión',esc(pc)],[f.pension==='ONP'?'Aporte ONP':'Aporte obligatorio',m(c.ob)],['Comisión AFP',m(c.co)],['Prima de seguro',m(c.pr)],['Total aportes del trabajador',m(c.ap)],
-   ['Adelantos de sueldo',m(q.adS)],['Adelantos de comisión',m(q.adC)],['Cuota de préstamo del mes',m(q.pre)],['Total descuentos',m(c.desc)],['Neto a pagar','<b>'+money(c.neto,'PEN',2)+'</b>'],['EsSalud (empleador, '+nf(C.essalud)+'%)',m(c.ess)],['SCTR (empleador, '+nf(C.sctr,2)+'%)',m(c.sctr)]]}},
+   ['Adelantos de sueldo',m(q.adS)],['Adelantos de comisión',m(q.adC)],...TDESC.slice(0,4).map(([k,,t])=>[t,m(num(v[k]))]),['Cuota de préstamo del mes',m(q.pre)],[TDESC[4][2],m(num(v.dOtros))],['Total descuentos',m(c.desc)],['Neto a pagar','<b>'+money(c.neto,'PEN',2)+'</b>'],['Sistema de salud',f.salud?esc(tSalTxt(f.salud)):'<span class="pill c">Falta: sistema de salud</span> <span class="small">(se calcula como EsSalud)</span>'],[esc(c.stx),m(c.ess)],...(c.eps?[['De eso, crédito EPS (va a la EPS)',m(c.eps)]]:[]),['SCTR (empleador, '+nf(C.sctr,2)+'%)',m(c.sctr)]]}},
  tp:id=>{const x=tPreList().find(r=>r.id===id);if(!x)return null;const cr=tPreCron(x);
   return {t:'Préstamo · '+(x.name||''),e:['t-edit-p',id],r:[['Colaborador',esc(String(x.name||'').toUpperCase())],['Fecha del préstamo',fdate(x.fecha)],['Monto',money(num(x.monto)||0,'PEN',2)],['N.° de cuotas',esc(x.cuotas||'')],['Primera cuota',esc(x.primerMes?tMonthTxt(x.primerMes):'')],['Observación',esc(x.obs||'')],
    ['Cronograma',cr.map(c=>`<div class="small">Cuota ${c.n} de ${cr.length} · ${esc(tMonthTxt(c.mes))} · ${money(c.monto,'PEN',2)}${c.mes===S.t.month?' <b>(mes seleccionado)</b>':''}</div>`).join('')]]}},
  tf:id=>{const e=tEmpList().find(x=>x.id===id);if(!e)return null;const f=tFic(id),v=tVar(id),mm=x=>num(x)?money(num(x),'PEN',2):'';
   return {t:'Ficha · '+(e.name||''),e:['t-edit-f',id],r:[['Colaborador (Asistencia)',esc(String(e.name||'').toUpperCase())],['DNI',esc(f.dni||'')],['Remuneración básica',mm(f.sueldo)],['Cargo u ocupación',esc(f.cargo||'')],
-   ['Asignación familiar',f.asigFam?money(tCfg().rmv*tCfg().asig/100,'PEN',2):'No'],['Modalidad',esc(f.modalidad||'')],['Sistema de pensiones',esc(f.pension||'')],['Fecha de ingreso',fdate(f.ingreso)],['Fecha de cese',fdate(f.cese)],
-   ['Bono ('+esc(tMonthTxt(S.t.month))+')',mm(v.bono)],['Movilidad ('+esc(tMonthTxt(S.t.month))+')',mm(v.movilidad)],['Bono de productividad ('+esc(tMonthTxt(S.t.month))+')',mm(v.bonoProd)],['Comisión ('+esc(tMonthTxt(S.t.month))+')',mm(v.comision)],['Otros ingresos ('+esc(tMonthTxt(S.t.month))+')',mm(v.otros)]]}},
+   ['Asignación familiar',f.asigFam?money(tCfg().rmv*tCfg().asig/100,'PEN',2):'No'],['Modalidad',esc(f.modalidad||'')],['Sistema de pensiones',esc(f.pension||'')],['Sistema de salud',f.salud?esc(tSalTxt(f.salud)):'<span class="pill c">Falta: sistema de salud</span>'],['Fecha de ingreso',fdate(f.ingreso)],['Fecha de cese',fdate(f.cese)],
+   ['Bono ('+esc(tMonthTxt(S.t.month))+')',mm(v.bono)],['Movilidad ('+esc(tMonthTxt(S.t.month))+')',mm(v.movilidad)],['Bono de productividad ('+esc(tMonthTxt(S.t.month))+')',mm(v.bonoProd)],['Comisión ('+esc(tMonthTxt(S.t.month))+')',mm(v.comision)],['Otros ingresos ('+esc(tMonthTxt(S.t.month))+')',mm(v.otros)],...TDESC.map(([k,,t])=>[t+' ('+esc(tMonthTxt(S.t.month))+')',mm(v[k])])]}},
  ta:id=>{const x=tAdeList().find(r=>r.id===id);if(!x)return null;
   return {t:'Adelanto · '+(x.name||''),e:['t-edit-a',id],r:[['Colaborador',esc(String(x.name||'').toUpperCase())],['Fecha',fdate(x.fecha)],['Tipo',x.tipo==='COMISION'?'Adelanto de comisión':'Adelanto de sueldo'],['Importe',money(num(x.monto)||0,'PEN',2)],['Observación',esc(x.obs||'')]]}},
  p:id=>{const p=S.C.projById[id];if(!p)return null;
@@ -2818,7 +2913,7 @@ function openLotesEd(){
     <div class="err" id="lot-err" role="alert" style="grid-column:1/-1"></div>
     <div id="lot-list" style="grid-column:1/-1"></div>
     <div class="hint" style="grid-column:1/-1">Ejemplo: Manzana A, lote desde 1 hasta 20. Repite para cada manzana o etapa hasta completar el total de lotes del proyecto.</div></div>
-   <footer><div></div><div class="r"><button type="button" class="btn primary" data-act="lot-close">Listo</button></div></footer></div></div>`;
+   </div></div>`;
   renderLotesEd();
   const t=$('#lot-tipo');t.addEventListener('change',()=>{const z=$('#lot-z');z.disabled=!t.value;if(!t.value)z.value='';z.placeholder=t.value?'Ej.: '+(t.value==='Manzana'?'A':'2'):'No aplica'});
   t.focus();
@@ -2856,7 +2951,10 @@ function openProyecto(id){
   const p=id?S.C.projById[id]:{tipos:[],moneda:'PEN',modalidad:'contado',anioInicio:'',monedaConfirmada:false};
   const has=t=>(p.tipos||[]).includes(t);
   S.pLotes=ldet(p).map(x=>({...x}));
+  const adm=!!(S.t.who&&S.t.who.admin),lockEmp=!!(id&&p.empresaId&&!adm);
   const body=
+   (lockEmp?fld('p-empsel','Empresa',`<select id="p-empsel" disabled>${window.EMP?EMP.opts(p.empresaId):''}</select>`,'Ya está definida. Solo el administrador puede cambiarla.',true)
+     :(window.EMP?EMP.field('p',{empresaId:p.empresaId}):'')+(id&&!p.empresaId?'<p class="note warn full" style="grid-column:1/-1;margin:0">Este proyecto aún no tiene empresa: elígela para guardarlo.'+(adm?'':' Una vez guardada, solo el administrador podrá cambiarla.')+'</p>':''))+
    fld('p-nombre','Nombre del proyecto',`<input id="p-nombre" value="${esc(p.nombre||'')}" autocomplete="off">`,'',true)+
    `<div class="fld full"><div class="lbrow"><span class="lb">Tipo de proyecto</span>${qBtn("Tipo de proyecto",HELPD["Tipo de proyecto"])}</div><div class="checks" id="p-tipos">${TIPOS.map(t=>`<label><input type="checkbox" value="${t}" ${has(t)?'checked':''}>${t}</label>`).join('')}</div><div class="err" id="e-p-tipos" role="alert"></div></div>`+
    fld('p-tipoOtro','Otro tipo (detallar)',`<input id="p-tipoOtro" value="${esc(p.tipoOtro||'')}">`,'Solo si marcaste "Otros".',true)+
@@ -2875,13 +2973,16 @@ function openProyecto(id){
    fld('p-anioInicio','Año de inicio de ventas',`<input id="p-anioInicio" type="number" min="1980" max="2100" value="${esc(p.anioInicio||'')}">`)+
    `<div class="fld full"><label class="checks" style="gap:8px"><input type="checkbox" id="p-reg" ${p.pendienteRegistro?'checked':''} style="width:auto"><span>Hay escrituras firmadas que aún no están inscritas en Registros Públicos</span></label></div>`+
    fld('p-obs','Observaciones del proyecto',`<textarea id="p-obs">${esc(p.obs||'')}</textarea>`,'',true)+
-   fld('p-obsLotes','Observación del cuadro de lotes',`<textarea id="p-obsLotes">${esc(p.obsLotes||'')}</textarea>`,'',true);
+   fld('p-obsLotes','Observación del cuadro de lotes',`<textarea id="p-obsLotes">${esc(p.obsLotes||'')}</textarea>`,'',true)+
+   (S.t.who&&S.t.who.admin?prBox('p',p.prueba,p.pruebaVer,'Proyecto de prueba','no se usa en reportes ni cálculos, sus boletas no se envían a SUNAT (solo lo ve el administrador)'):'');
   openModal(id?'Editar proyecto':'Nuevo proyecto',body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`,delButtons('p',id));
   $('#mf').dataset.kind='p';$('#mf').dataset.id=id||'';
   updateLotesSt();
 }
 function saveProyecto(){
   clearErrs();let ok=true;const id=$('#mf').dataset.id;
+  const p0=id?S.C.projById[id]:null,lockEmp=!!(p0&&p0.empresaId&&!(S.t.who&&S.t.who.admin));
+  const em=lockEmp?{empresaId:p0.empresaId}:(window.EMP?EMP.pick('p'):null);if(!em)ok=false;
   const nombre=gv('p-nombre');
   if(!nombre){setErr('p-nombre','Escribe el nombre del proyecto.');ok=false}
   else if(S.proyectos.some(p=>p.id!==id&&p.nombre.trim().toLowerCase()===nombre.toLowerCase())){setErr('p-nombre','Ya existe un proyecto con ese nombre.');ok=false}
@@ -2904,7 +3005,7 @@ function saveProyecto(){
   const prev=id?S.C.projById[id]:{ventasAnio:{},sinDesglose:0,orden:S.proyectos.length+1};
   const data={...prev,nombre,tipos,tipoOtro:tipos.includes('Otros')?gv('p-tipoOtro'):'',fechaAdq:fecha,anioAdq:anio,importe:imp,moneda:gv('p-moneda'),monedaConfirmada:$('#p-mc').checked,
     modalidad:mod,modalidadDetalle:mod==='otro'?gv('p-modalidadDetalle'):'',departamento:gv('p-departamento'),provincia:gv('p-provincia'),distrito:gv('p-distrito'),referencia:gv('p-referencia'),
-    lotesTotal:lot?tot:(tot==null?0:tot),anioInicio:num(gv('p-anioInicio'))||anio,pendienteRegistro:$('#p-reg').checked,lotesDetalle:(S.pLotes||[]).map(x=>({t:x.t,z:x.z,l:x.l})),obs:gv('p-obs'),obsLotes:gv('p-obsLotes')};
+    lotesTotal:lot?tot:(tot==null?0:tot),anioInicio:num(gv('p-anioInicio'))||anio,pendienteRegistro:$('#p-reg').checked,lotesDetalle:(S.pLotes||[]).map(x=>({t:x.t,z:x.z,l:x.l})),obs:gv('p-obs'),obsLotes:gv('p-obsLotes'),prueba:$('#p-prueba')?$('#p-prueba').checked:!!(prev&&prev.prueba),pruebaVer:$('#p-prueba')?$('#p-prueba').checked&&$('#p-pver').checked:!!(prev&&prev.pruebaVer),empresaId:em.empresaId};
   delete data.id;
   persist(()=>Store.set(COLS.proyectos,id||newId('p_'),data),id?'Proyecto actualizado':'Proyecto agregado');
 }
@@ -2936,7 +3037,7 @@ function openEscritura(id,pre){
    fld('e-proyecto','Proyecto',`<select id="e-proyecto">${popts}</select>`,'',true)+
    fld('e-fecha','Fecha de la escritura',`<input id="e-fecha" type="date" value="${esc(e.fecha||'')}">`)+
    fld('e-nro','N.° de escritura',`<input id="e-nro" value="${esc(e.nroEscritura||'')}" autocomplete="off">`,'Opcional. Repítelo en los lotes que se vendieron en la misma escritura.')+
-   fld('e-lotes','Lote (manzana o etapa y número)',loteCtl(e.proyectoId,id&&e.lotes?{t:zonaTipo(e),z:(e.mz||'').toUpperCase(),l:e.lotes}:null,id||''),'Elige el lote de la lista registrada en el proyecto. Un solo lote por registro; los ya vendidos aparecen bloqueados.',true)+
+   fld('e-lotes','Lote (manzana o etapa y número)',loteCtl(e.proyectoId,e.lotes?{t:zonaTipo(e),z:(e.mz||'').toUpperCase(),l:e.lotes}:null,id||''),'Elige el lote de la lista registrada en el proyecto. Un solo lote por registro; los ya vendidos aparecen bloqueados.',true)+
    fld('e-importe','Importe de la venta de este lote (S/)',`<input id="e-importe" type="number" min="0" step="0.01" inputmode="decimal" value="${e.importe==null?'':esc(e.importe)}">`)+
    fld('e-obs','Observaciones',`<input id="e-obs" value="${esc(e.obs||'')}">`)+
    `<div class="preview" id="e-prev" aria-live="polite"></div>`;
@@ -2953,6 +3054,9 @@ function escChecks(){
   const hermanos=(pid&&nro)?S.C.esc.filter(e=>e.id!==id&&e.proyectoId===pid&&e._nro.toUpperCase()===nro.toUpperCase()):[];
   return {pid,mz,tipo,lotes,dup,nro,hermanos};
 }
+/* precio del lote en Proyectos › Lotes en venta (Ventas y boletas) */
+const escLoteInfo=()=>{const k=gv('e-lotes');return k&&window.VB&&VB.loteInfo?VB.loteInfo(gv('e-proyecto'),k):null};
+function escImpAuto(){const i=escLoteInfo(),el=$('#e-importe');if(!el||!i||!(i.precio>0))return;if(!el.value||el.dataset.auto==='1'){el.value=i.precio;el.dataset.auto='1'}}
 function updatePreview(){
   const box=$('#e-prev');if(!box)return;
   const zt=$('#e-mztipo'),zv=$('#e-mz');
@@ -2965,6 +3069,10 @@ function updatePreview(){
   if(hermanos.length)h+=`<div>Esta escritura ya tiene ${hermanos.length} lote${hermanos.length>1?'s':''}: ${hermanos.map(o=>esc((zonaTxt(o)?zonaTxt(o)+' · ':'')+'lote '+o.lotes)).join(', ')}.</div>`;
   if(dup.length)h+=`<div style="color:var(--bad)">Ya registrado: ${dup.map(d=>esc(d.l)+(d.o?' (escritura del '+fdate(d.o.fecha)+')':' (repetido)')).join(', ')}.</div>`;
   if(hermanos.length&&f&&hermanos.some(o=>o.fecha!==f))h+=`<div style="color:var(--hi)">Los otros lotes de esta escritura tienen otra fecha (${fdate(hermanos[0].fecha)}).</div>`;
+  const li=lotes.length===1?escLoteInfo():null;
+  if(li){if(li.cli)h+=`<div>Cliente en Ventas: <b>${esc(li.cli)}</b>${li.doc?' · '+esc(li.doc):''}</div>`;
+    if(li.precio>0&&imp>0&&Math.abs(imp-li.precio)>0.005)h+=`<div style="color:var(--hi)">El importe no coincide con el precio del lote en «Lotes en venta» (${money(li.precio)}).</div>`;
+    if(li.saldo>0.005)h+=`<div style="color:var(--hi)">En Ventas este lote aún tiene saldo por cobrar de ${money(li.saldo)}.</div>`}
   if(f&&(f<S.cfg.periodoDesde||f>S.cfg.periodoHasta))h+=`<div style="color:var(--hi)">La fecha está fuera del periodo ${fdate(S.cfg.periodoDesde)} a ${fdate(S.cfg.periodoHasta)}. Se puede guardar y quedará marcada.</div>`;
   box.innerHTML=h;
 }
@@ -3074,7 +3182,7 @@ async function exportXlsx(){
   put(sh,r,2,'LISTA DE PROYECTOS',{font:{sz:14,i:true,u:true},al:{h:'left',v:'center'}});sh.heights[r]=18.75;r++;
   put(sh,r,2,'-Cuadro Excel, que contenga la siguiente información: Nombre del Proyecto, tipo del Proyecto, fecha de adquisición, importe de la compra, modalidad de la compra, y alguna observación adicional que tenga conveniente indicarnos.',txt);sh.heights[r]=18.75;r+=2;
   ['ITEM','NOMBRE DEL PROYECTO','TIPO DE PROYECTO','FECHA DE ADQUISICIÓN','IMPORTE DE LA COMPRA','MODALIDAD DE COMPRA','OBSERVACIONES'].forEach((h,i)=>put(sh,r,2+i,h,hdr));sh.heights[r]=18.75;r++;
-  const plist=S.proyectos.slice().sort((a,b)=>(num(a.orden)||99)-(num(b.orden)||99)||cmpTxt(a.nombre,b.nombre));
+  const plist=S.proyectos.filter(p=>!projPrueba(p)).sort((a,b)=>(num(a.orden)||99)-(num(b.orden)||99)||cmpTxt(a.nombre,b.nombre));
   plist.forEach((p,i)=>{
     const usd=p.moneda==='USD';
     put(sh,r,2,i+1,base);put(sh,r,3,p.nombre,base);put(sh,r,4,tipoTxt(p),base);
@@ -3449,6 +3557,7 @@ document.addEventListener('click',ev=>{
   if(a==='new-p'){openProyecto();return}
   if(a==='edit-p'){openProyecto(id);return}
   if(a==='new-e'){openEscritura();return}
+  if(a==='e-from-lot'){const pre=window.VB&&VB.escPre?VB.escPre(id):null;if(pre){openEscritura(null,pre);const el=$('#e-importe');if(el)el.dataset.auto='1';updatePreview()}return}
   if(a==='e-more'){S.eMore=true;$('#mf').requestSubmit();return}
   if(a==='edit-e'){openEscritura(id);return}
   if(a==='new-s'){openServicio();return}
@@ -3471,7 +3580,7 @@ document.addEventListener('submit',ev=>{
 document.addEventListener('input',ev=>{
   const f=ev.target.closest&&ev.target.closest('#mf');
   if(f&&f.dataset.kind==='p'&&ev.target.id==='p-lotesTotal')updateLotesSt();
-  if(f&&f.dataset.kind==='e'){if(ev.target.id==='e-proyecto')refreshLotes();updatePreview()}
+  if(f&&f.dataset.kind==='e'){if(ev.target.id==='e-proyecto')refreshLotes();if(ev.target.id==='e-importe')ev.target.dataset.auto='';if(ev.target.id==='e-lotes'||ev.target.id==='e-proyecto')escImpAuto();updatePreview()}
   if(f&&f.dataset.kind==='km')kInput(ev);
   if(f&&f.dataset.kind==='ac')aInput(ev);
   if(f&&f.dataset.kind==='bm')bInput(ev);
@@ -3509,7 +3618,7 @@ document.addEventListener('wheel',ev=>{const t=document.activeElement;if(t&&t.ta
 window.addEventListener('hashchange',()=>{readHash();render()});
 
 /* ---------- puente para módulos en archivos aparte (ventas.js) ---------- */
-window.CTL={S,sb,Store,$,esc,num,nf,money,fdate,hoy,cmpTxt,fld,openModal,closeModal,setErr,clearErrs,gv,toast,render,setRoute,UBIGEO,ubOpts,ubProvs,ubDists,validDoc,DL,saveBook,newSheet,put,merge,dv,lkey,zLbl,ldet,zonaTipo,parseLotes};
+window.CTL={S,sb,Store,$,esc,num,nf,money,fdate,hoy,cmpTxt,fld,prBox,openModal,closeModal,setErr,clearErrs,gv,toast,render,setRoute,UBIGEO,ubOpts,ubProvs,ubDists,validDoc,DL,saveBook,newSheet,put,merge,dv,lkey,zLbl,ldet,zonaTipo,parseLotes};
 
 /* ---------- arranque ---------- */
 function mark(k){S.ready[k]=true;render()}
