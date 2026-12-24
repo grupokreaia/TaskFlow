@@ -665,9 +665,10 @@ function bolFilter(){
 }
 /* datos de la empresa (solo administrador) */
 function openEmp(){
-  if(!isAdmin())return;const e=V.emp||{serie:'B002',afectacion:'Inafecto'};const usada=V.bol.some(b=>b.serie===e.serie);
+  if(!isAdmin())return;const e=V.emp||{afectacion:'Inafecto'};
+  /* la serie ya no va aquí: cada proyecto tiene la suya (Proyectos y lotes › Editar datos de venta) */
   const body=(window.EMP?EMP.field('vx',{ruc:e.ruc}):'')+`<div class="full" id="vx-det" style="grid-column:1/-1">${empDet()}</div>`+
-   fld('vx-serie',req('Serie de boletas'),`<input id="vx-serie" maxlength="4" value="${esc(e.serie||'')}" style="text-transform:uppercase" ${usada?'readonly':''}>`,(usada?'Ya hay boletas con esta serie: no se cambia. ':'')+'Serie general anterior. Las boletas nuevas usan la serie de cada proyecto (en sus datos de venta).')+
+   `<p class="hint full" style="grid-column:1/-1;margin:0">La serie de las boletas se asigna en cada proyecto: Proyectos y lotes › Editar datos de venta.</p>`+
    fld('vx-af',req('Tipo de afectación'),`<select id="vx-af">${['Inafecto','Exonerado'].map(a=>`<option ${e.afectacion===a?'selected':''}>${a}</option>`).join('')}</select>`,'Confirmar con el contador. En Defontana se usaba Inafecto.')+
    fld('vx-env',req('Envío a SUNAT'),`<select id="vx-env"><option value="pruebas" ${e.entorno!=='produccion'?'selected':''}>Pruebas (SUNAT beta, no tiene valor legal)</option><option value="produccion" ${e.entorno==='produccion'?'selected':''}>Producción (valor legal)</option></select>`,'Pasa a Producción solo cuando las pruebas salgan bien y el certificado real esté instalado. Las boletas enviadas en pruebas se reenvían solas a producción.',true);
   openModal('Datos de la empresa',body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button>`);
@@ -688,9 +689,8 @@ async function empSync(e){
 }
 async function saveEmp(){
   clearErrs();let ok=true;const f=$('#mf');
-  const em=window.EMP?EMP.pick('vx'):null,E_=em&&EMP.get(em.empresaId),serie=U(gv('vx-serie'));if(!em)ok=false;
+  const em=window.EMP?EMP.pick('vx'):null,E_=em&&EMP.get(em.empresaId),serie=V.emp&&V.emp.serie||'B000';if(!em)ok=false;
   const ruc=E_&&E_.ruc,rs=E_&&E_.nombre,dir=E_&&E_.direccion,tel=E_&&E_.telefono,mail=E_&&E_.correo;
-  if(!/^B[A-Z0-9]{3}$/.test(serie)){setErr('vx-serie','La serie es B y 3 letras o números (ejemplo B002).');ok=false}else if(serie==='B001'){setErr('vx-serie','B001 es la serie de Defontana. Usa otra para que los números no se crucen.');ok=false}
   if(!ok)return;
   const r=await busy(f,()=>sb.from('vb_empresa').upsert({id:1,ruc,razon_social:rs,direccion:dir,telefono:tel,email:mail,serie,afectacion:gv('vx-af'),entorno:gv('vx-env')}).select().single());if(!r)return;
   V.emp=r;closeModal();toast('Datos de la empresa guardados');render();
@@ -1147,7 +1147,7 @@ function openAnt(){
    fld('vr-lot',req('Lote'),`<select id="vr-lot">${lotOpts('','','')}</select>`,'<span id="h-vr-lot"></span>')+
    fld('vr-tipo',req('Tipo de boleta'),`<select id="vr-tipo">${tp}</select>`)+
    fld('vr-cuota',req('Cuota que pagó'),`<select id="vr-cuota" disabled><option value="">Primero elige el lote</option></select>`,'<span id="h-vr-cuota">Sale del cronograma del lote, en orden desde la primera.</span>',true)+
-   fld('vr-serie',req('Serie'),`<input id="vr-serie" maxlength="4" value="${esc(V.emp&&V.emp.serie||'B001')}" autocomplete="off" style="text-transform:uppercase">`,'Como figura en la boleta (ej. B001).')+
+   fld('vr-serie',req('Serie'),`<input id="vr-serie" maxlength="4" value="B001" autocomplete="off" style="text-transform:uppercase">`,'Como figura en la boleta. Las de Defontana son B001; cámbiala si la boleta tiene otra serie.')+
    fld('vr-num',req('Número'),`<input id="vr-num" type="number" min="1" step="1" inputmode="numeric" autocomplete="off">`,'Sin ceros a la izquierda (ej. 11). Si es de la misma serie y mayor que la última del sistema, las nuevas boletas seguirán desde ese número.')+
    fld('vr-fecha',req('Fecha de emisión'),`<input id="vr-fecha" type="date" max="${hoy()}">`)+
    fld('vr-fab',`<span id="l-vr-fab">${req('Fecha del abono')}</span>`,`<input id="vr-fab" type="date" max="${hoy()}">`,'No puede ser posterior a la fecha de emisión.')+
