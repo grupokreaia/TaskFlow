@@ -107,11 +107,11 @@ const dbErr=e=>{const c=e&&e.code;return c==='23505'?'Ya existe un cliente con e
 
 /* ---------- datos ---------- */
 async function loadAll(){
-  const [a,b,c,d,f,g,h,k,en,du,mx,au]=await Promise.all([sb.from('vb_clientes').select('*').order('nombres').limit(10000),sb.from('vb_proyectos').select('*'),sb.from('vb_lotes').select('*').limit(20000),
-    sb.from('vb_empresa').select('*').eq('id',1).maybeSingle(),sb.from('vb_boletas').select('*').order('created_at',{ascending:false}).limit(20000),sb.from('vb_abonos').select('id,nro_operacion,cliente_id,lote_id,monto,fecha_abono').limit(50000),sb.from('vb_cuotas').select('*').order('nro').limit(50000),sb.from('vb_envios_sunat').select('*').order('created_at',{ascending:false}).limit(30),sb.from('vb_boleta_enlaces').select('id,boleta_id,url,created_at').order('created_at').limit(50000),sb.from('vb_lote_duenos').select('*').limit(20000),sb.from('vb_mora_exenciones').select('*').order('solicitado_at',{ascending:false}).limit(20000),sb.rpc('vb_puede_autorizar')]);
+  const [a,b,c,d,f,g,h,k,en,du,mx,au,hi]=await Promise.all([sb.from('vb_clientes').select('*').order('nombres').limit(10000),sb.from('vb_proyectos').select('*'),sb.from('vb_lotes').select('*').limit(20000),
+    sb.from('vb_empresa').select('*').eq('id',1).maybeSingle(),sb.from('vb_boletas').select('*').order('created_at',{ascending:false}).limit(20000),sb.from('vb_abonos').select('id,nro_operacion,cliente_id,lote_id,monto,fecha_abono').limit(50000),sb.from('vb_cuotas').select('*').order('nro').limit(50000),sb.from('vb_envios_sunat').select('*').order('created_at',{ascending:false}).limit(30),sb.from('vb_boleta_enlaces').select('id,boleta_id,url,created_at').order('created_at').limit(50000),sb.from('vb_lote_duenos').select('*').limit(20000),sb.from('vb_mora_exenciones').select('*').order('solicitado_at',{ascending:false}).limit(20000),sb.rpc('vb_puede_autorizar'),sb.from('vb_historial').select('id').limit(1)]);
   const e=a.error||b.error||c.error||d.error||f.error||g.error||h.error;
   if(e){V.err=dbErr(e);V.ready=true;render();return}
-  V.cli=a.data||[];V.proy=b.data||[];V.lot=c.data||[];V.emp=d.data||null;V.bol=f.data||[];V.abo=g.data||[];V.cuo=h.data||[];V.env=k.error?[]:(k.data||[]);V.enl=en.error?[]:(en.data||[]);V.enlOk=!en.error;V.duen=du.error?[]:(du.data||[]);V.v18=!du.error;V.mex=mx.error?[]:(mx.data||[]);V.v19=!mx.error;V.aut=!au.error&&au.data===true;V.err='';V.ready=true;render();
+  V.cli=a.data||[];V.proy=b.data||[];V.lot=c.data||[];V.emp=d.data||null;V.bol=f.data||[];V.abo=g.data||[];V.cuo=h.data||[];V.env=k.error?[]:(k.data||[]);V.enl=en.error?[]:(en.data||[]);V.enlOk=!en.error;V.duen=du.error?[]:(du.data||[]);V.v18=!du.error;V.mex=mx.error?[]:(mx.data||[]);V.v19=!mx.error;V.aut=!au.error&&au.data===true;V.v20=!hi.error;V.err='';V.ready=true;render();
 }
 const loadCli=loadAll;
 function start(){loadAll();sb.rpc('vb_avisar_cuotas').then(()=>{},()=>{});window.addEventListener('focus',()=>{if(S.mod==='ventas'||S.mod==='clientes'||(S.mod==='proyectos'&&S.tab==='venta'))loadCli()})}
@@ -1157,6 +1157,7 @@ function bolActs(b){
   return `<div class="actions">${fmt?`<button type="button" class="btn" data-act="v-pdf" data-id="${i}">PDF A4</button><button type="button" class="btn" data-act="v-ticket" data-id="${i}">Ticket 80 mm</button>
    <button type="button" class="btn" data-act="v-mail" data-id="${i}">Enviar email</button>`:'<span class="hint" style="align-self:center">Comprobante anterior: su PDF es el original (enlace del comprobante).</span>'}${b.xml_path?`<button type="button" class="btn" data-act="v-xml" data-k="xml" data-id="${i}">Descargar XML</button>`:''}${b.cdr_path?`<button type="button" class="btn" data-act="v-xml" data-k="cdr" data-id="${i}">Descargar CDR</button>`:''}
    ${!b.externa&&(est==='Pendiente'||est==='Rechazada')?`<button type="button" class="btn" data-act="v-retry" data-id="${i}">Reintentar envío</button>`:''}
+   ${b.externa&&!b.anulada&&V.v20?`<button type="button" class="btn" data-act="v-edit-ant" data-id="${i}">Corregir</button>`:''}
    ${!b.anulada&&isAdmin()?`<button type="button" class="btn danger" data-act="v-anular" data-id="${i}">Anular</button>`:''}</div>`;
 }
 async function retry(id,btn){
@@ -1206,6 +1207,64 @@ async function saveAnular(){
   const r=await sb.rpc('vb_anular',{p_boleta:id,p_motivo:m});
   if(r.error){btn.disabled=false;btn.textContent='Anular boleta';toast(r.error.code==='42501'?'Solo el administrador puede anular.':(r.error.message||'No se pudo anular.'));return}
   await loadAll();closeModal();toast('Boleta anulada');
+}
+/* corregir un comprobante anterior (registrado a mano o por carga masiva): queda en el historial con el motivo */
+function openEditAnt(id){
+  const b=V.bol.find(x=>x.id===id);if(!b||!b.externa||b.anulada)return;
+  const l=V.lot.find(x=>x.id===b.lote_id),ab=V.abo.find(x=>x.id===b.abono_id)||{},lmon=l?lotMon(l):'PEN',bmon=b.moneda||'PEN';
+  const monto=b.tipo==='Gratuito'?b.valor_ref:b.total;
+  const tps=[...TIPOS,...(V.v18?TIPOS_ANT:[])].map(([v,n])=>`<option value="${v}" ${b.tipo===v?'selected':''}>${n}</option>`).join('');
+  const nq=l?V.cuo.filter(q=>q.lote_id===l.id).length:0;
+  const cq='<option value="">Sin cuota (en orden)</option>'+Array.from({length:Math.max(nq,b.cuota_nro||0)},(_,i)=>`<option value="${i+1}" ${b.cuota_nro===i+1?'selected':''}>Cuota ${i+1}</option>`).join('');
+  const yn=v=>`<option value="no" ${!v?'selected':''}>No</option><option value="si" ${v?'selected':''}>Sí</option>`;
+  const body=`<p class="hint" style="grid-column:1/-1;margin:0">Comprobante anterior de <b>${esc(b.cli_nombre)}</b> · ${esc(b.lote_texto)} · ${esc(projName(b.proyecto_id))}. El cambio queda en el historial con tu nombre, la fecha, el valor anterior y el motivo.</p>`+
+   (V.v18?fld('vz-comp',req('Comprobante'),`<select id="vz-comp"><option ${b.comprobante!=='Factura'?'selected':''}>Boleta</option><option ${b.comprobante==='Factura'?'selected':''}>Factura</option></select>`):'')+
+   fld('vz-serie',req('Serie'),`<input id="vz-serie" maxlength="4" value="${esc(b.serie)}" autocomplete="off" style="text-transform:uppercase">`)+
+   fld('vz-num',req('Número'),`<input id="vz-num" type="number" min="1" step="1" inputmode="numeric" value="${b.correlativo}">`)+
+   fld('vz-fecha',req('Fecha de emisión'),`<input id="vz-fecha" type="date" max="${hoy()}" value="${esc(b.fecha_emision)}">`)+
+   fld('vz-tipo',req('Tipo'),`<select id="vz-tipo">${tps}</select>`)+
+   fld('vz-cuota','N.° de cuota',`<select id="vz-cuota">${cq}</select>`,'Solo para el tipo Cuota.')+
+   fld('vz-monto',req('Monto'),`<input id="vz-monto" type="number" min="0" step="0.01" inputmode="decimal" value="${monto!=null?Number(monto):''}">`,'Total del comprobante, en su moneda.')+
+   (V.v18?fld('vz-mon',req('Moneda'),`<select id="vz-mon"><option value="PEN" ${bmon==='PEN'?'selected':''}>Soles (S/)</option><option value="USD" ${bmon==='USD'?'selected':''}>Dólares (US$)</option></select>`)+
+     fld('vz-eq',`<span id="l-vz-eq">Equivalente en moneda del lote (${lmon==='USD'?'US$':'S/'})</span>`,`<input id="vz-eq" type="number" min="0" step="0.01" inputmode="decimal" value="${b.equiv_lote!=null?Number(b.equiv_lote):''}">`,'Solo si el comprobante está en otra moneda que el lote. Vacío = se usa el tipo de cambio del contrato.'):'')+
+   fld('vz-fab',req('Fecha del abono'),`<input id="vz-fab" type="date" max="${hoy()}" value="${esc(ab.fecha_abono||'')}">`)+
+   fld('vz-op','Número de operación',`<input id="vz-op" autocomplete="off" style="text-transform:uppercase" value="${esc(ab.nro_operacion||'')}">`)+
+   (V.v18?fld('vz-des',req('Desistida'),`<select id="vz-des">${yn(b.desistida)}</select>`,'Sí = es de un dueño anterior que desistió: no suma al lote.'):'')+
+   fld('vz-det','Detalle',`<input id="vz-det" maxlength="250" value="${esc(b.prod_descripcion||'')}" style="text-transform:uppercase">`,'',true)+
+   fld('vz-com','Comentario',`<textarea id="vz-com" maxlength="500" style="text-transform:uppercase">${esc(b.comentario||'')}</textarea>`,'',true)+
+   fld('vz-mot',req('Motivo del cambio'),`<textarea id="vz-mot" maxlength="300"></textarea>`,'Por ejemplo: error de digitación en la carga, monto según el PDF original.',true);
+  openModal('Corregir comprobante '+bolNum(b),body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar cambios</button>`);
+  const f=$('#mf');f.dataset.kind='vz';f.dataset.id=id;editAntSync();
+}
+function editAntSync(){
+  const b=V.bol.find(x=>x.id===$('#mf').dataset.id);if(!b)return;const l=V.lot.find(x=>x.id===b.lote_id);
+  const cu=$('#vz-cuota');if(cu){const on=gv('vz-tipo')==='Cuota';cu.disabled=!on;if(!on)cu.value=''}
+  const eq=$('#vz-eq');if(eq){const otra=gv('vz-mon')!==(l?lotMon(l):'PEN')&&gv('vz-tipo')!=='Mora';eq.disabled=!otra;if(!otra)eq.value=''}
+}
+async function saveEditAnt(){
+  clearErrs();const f=$('#mf'),id=f.dataset.id,b=V.bol.find(x=>x.id===id);if(!b)return;
+  const ab=V.abo.find(x=>x.id===b.abono_id)||{};let ok=true;const bad=(k,m)=>{setErr(k,m);ok=false};
+  const serie=U(gv('vz-serie')),nro=Number(gv('vz-num')),fe=gv('vz-fecha'),tipo=gv('vz-tipo'),m=num(gv('vz-monto')),fab=gv('vz-fab'),mot=T(gv('vz-mot'));
+  if(!/^[A-Z0-9]{4}$/.test(serie))bad('vz-serie','La serie tiene 4 caracteres (ej. B001).');
+  if(!(Number.isInteger(nro)&&nro>0))bad('vz-num','Escribe el número del comprobante.');
+  else if(V.bol.some(x=>x.id!==id&&x.serie===serie&&x.correlativo===nro))bad('vz-num','Ya existe el comprobante '+serie+'-'+nro+'.');
+  if(!fe)bad('vz-fecha','Elige la fecha de emisión.');else if(fe>hoy())bad('vz-fecha','No puede ser una fecha futura.');
+  if(!tipo)bad('vz-tipo','Elige el tipo.');
+  if(!(m>0))bad('vz-monto','Escribe un monto mayor que 0.');
+  if(!fab)bad('vz-fab','Elige la fecha del abono.');else if(fe&&fab>fe)bad('vz-fab','No puede ser posterior a la fecha de emisión.');
+  const eqEl=$('#vz-eq'),eq=eqEl&&!eqEl.disabled?gv('vz-eq'):'';
+  if(eq&&!(num(eq)>0))bad('vz-eq','Escribe un monto mayor que 0 o déjalo vacío.');
+  if(mot.length<5)bad('vz-mot','Escribe el motivo del cambio (al menos 5 caracteres).');
+  if(!ok)return;
+  const p={serie,numero:nro,fecha:fe,tipo,monto:m,cuota:tipo==='Cuota'?(gv('vz-cuota')||''):'',fecha_abono:fab,nro_op:U(gv('vz-op')),detalle:T(gv('vz-det')),comentario:T(gv('vz-com'))};
+  if($('#vz-comp'))p.comprobante=gv('vz-comp');
+  if($('#vz-mon')){p.moneda=gv('vz-mon');p.equiv_lote=eq?num(eq):''}
+  if($('#vz-des'))p.desistida=gv('vz-des')==='si';
+  const same=serie===b.serie&&nro===b.correlativo&&fe===b.fecha_emision&&tipo===b.tipo&&m===Number(b.tipo==='Gratuito'?b.valor_ref:b.total)&&String(p.cuota)===String(b.cuota_nro||'')&&fab===ab.fecha_abono&&p.nro_op===U(ab.nro_operacion||'')&&U(p.detalle)===U(b.prod_descripcion||'')&&U(p.comentario)===U(b.comentario||'')
+    &&(!$('#vz-comp')||p.comprobante===(b.comprobante||'Boleta'))&&(!$('#vz-mon')||(p.moneda===(b.moneda||'PEN')&&String(p.equiv_lote)===String(b.equiv_lote!=null?Number(b.equiv_lote):'')))&&(!$('#vz-des')||p.desistida===!!b.desistida);
+  if(same){toast('No cambiaste ningún dato.');return}
+  const r=await busy(f,()=>sb.rpc('vb_editar_anterior',{p_id:id,p,p_motivo:mot}),'vb_020');if(!r)return;
+  await loadAll();closeModal();toast('Comprobante corregido. El cambio quedó en el historial.');
 }
 /* boletas anteriores: ya emitidas en SUNAT (antes de este sistema). Cuentan para lo pagado y el cronograma; no se reenvían */
 function openAnt(){
@@ -2173,6 +2232,7 @@ document.addEventListener('click',ev=>{
   else if(a==='v-retry')retry(id,b);
   else if(a==='v-sunat-now')sunatNow(b);
   else if(a==='v-anular')openAnular(id);
+  else if(a==='v-edit-ant'){closeModal();openEditAnt(id)}
   else if(a==='v-ant')openAnt();
   else if(a==='v-modlot')openModLot(id);
   else if(a==='v-pop-close')closePop();
@@ -2182,7 +2242,7 @@ document.addEventListener('click',ev=>{
 document.addEventListener('submit',ev=>{
   if(ev.target.id==='vpf'){ev.preventDefault();saveModLot();return}
   const f=ev.target;if(f.id!=='mf'||!/^v/.test(f.dataset.kind||''))return;ev.preventDefault();
-  const k=f.dataset.kind;if(k==='vc')saveCli();else if(k==='vp')saveProy();else if(k==='vl')saveLot();else if(k==='vb')saveBulk();else if(k==='vx')saveEmp();else if(k==='ve')emitCheck();else if(k==='va')saveAnular();else if(k==='vq')saveCron();else if(k==='vr')saveAnt();else if(k==='vy')saveExe();
+  const k=f.dataset.kind;if(k==='vc')saveCli();else if(k==='vp')saveProy();else if(k==='vl')saveLot();else if(k==='vb')saveBulk();else if(k==='vx')saveEmp();else if(k==='ve')emitCheck();else if(k==='va')saveAnular();else if(k==='vq')saveCron();else if(k==='vr')saveAnt();else if(k==='vy')saveExe();else if(k==='vz')saveEditAnt();
 });
 document.addEventListener('input',ev=>{
   const t=ev.target,k=t.dataset&&t.dataset.actIn;
@@ -2222,6 +2282,7 @@ document.addEventListener('change',ev=>{
   if(f.dataset.kind==='vq')cronPrev();
   if(f.dataset.kind==='ve')emitSync(t.id==='ve-proy'||t.id==='ve-cli'||t.id==='ve-lot'||t.id==='ve-tipo'?t.id:'');
   if(f.dataset.kind==='vr')antSync(t.id);
+  if(f.dataset.kind==='vz')editAntSync();
   if(t.id==='ve-otro')payerSync('ve');
   if(t.id==='v-dep'||t.id==='v-prov')cliCascade(t.id);
   if(t.id==='v-cony')cliSync();
