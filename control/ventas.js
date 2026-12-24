@@ -33,7 +33,7 @@ st.textContent=`
 .vc-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.vc-chip{font-size:12.5px;padding:3px 9px;border-radius:999px;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
 .vc-top{display:flex;gap:10px;align-items:flex-start}
 .vc-av{flex:none;width:40px;height:40px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:14px}
-.vc-who{min-width:0;flex:1}.vc-who span.vf{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;font-size:11.5px;margin-top:4px}.modal .vc-who span.vf{white-space:normal}.vc-who b{display:block;overflow-wrap:anywhere}.vc-who span{display:block;color:var(--muted);font-size:12.5px}
+.vc-who{min-width:0;flex:1}.vc-who span.vf{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;font-size:11.5px;margin-top:4px;vertical-align:top}.modal .vc-who span.vf{white-space:normal}.vc-who b{display:block;overflow-wrap:anywhere}.vc-who span{display:block;color:var(--muted);font-size:12.5px}
 .vc-lots{display:flex;flex-wrap:wrap;gap:6px}
 .vc-chip{border:1px solid var(--line);background:var(--surface2);border-radius:999px;padding:3px 10px;font-size:12px;color:var(--ink2);max-width:100%;overflow-wrap:anywhere}
 .vc-foot{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px}
@@ -243,7 +243,11 @@ function missing(c){
   return m;
 }
 /* etiqueta roja con los datos que le faltan a un cliente (los importados pueden venir incompletos) */
-const cliFaltaTag=c=>{const m=missing(c);return m.length?`<span class="pill c vf" title="Falta: ${esc(m.join(', '))}. Complétalo con «Editar»: sin estos datos no se le emiten boletas">Falta: ${esc(m.join(', '))}</span>`:''};
+const cliFaltaTag=c=>{const m=missing(c);return m.length?`<span class="pill c vf" data-f="${esc(m.join('|'))}" title="Falta: ${esc(m.join(', '))}. Complétalo con «Editar»: sin estos datos no se le emiten boletas">Falta: ${esc(m.join(', '))}</span>`:''};
+/* «Falta: teléfono, dirección +3»: en las tarjetas la etiqueta queda en una línea y lo que no cabe se cuenta al lado; en la ficha sale completa */
+function fitVf(){document.querySelectorAll('.vf[data-f]').forEach(el=>{if(el.closest('.modal'))return;const w=el.parentElement?el.parentElement.clientWidth:0;if(!w||el.dataset.fw==w)return;el.dataset.fw=w;
+  const it=el.dataset.f.split('|');for(let n=it.length;n>=1;n--){el.textContent='Falta: '+it.slice(0,n).join(', ')+(n<it.length?' +'+(it.length-n):'');if(el.scrollWidth<=el.clientWidth+1)break}})}
+{let raf=0;const go=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(fitVf)};new MutationObserver(go).observe(document.body,{childList:true,subtree:true});addEventListener('resize',go)}
 
 function openCli(id,pre){
   const c=id?cliBy(id):{activo:true,tiene_conyuge:null,...(pre||{})};if(!c)return;
