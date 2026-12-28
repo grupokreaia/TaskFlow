@@ -111,9 +111,11 @@ const RX_MAIL=/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i,RX_TEL=/^\d{7,9}$/;
 const dbErr=e=>{const c=e&&e.code;return c==='23505'?'Ya existe un cliente con ese documento.':c==='42501'?'No tienes permiso para esta acción.':c==='42P01'||c==='PGRST205'?'Falta instalar las tablas de Ventas y boletas en Supabase.':'No se pudo guardar. Intenta de nuevo.'};
 
 /* ---------- datos ---------- */
+/* Supabase devuelve como máximo 1000 filas por consulta: se piden en páginas de 1000 hasta traer todo */
+async function todo(f){const out=[];for(let i=0;;i+=1000){const r=await f().range(i,i+999);if(r.error)return {data:null,error:r.error};const d=r.data||[];out.push(...d);if(d.length<1000)return {data:out,error:null}}}
 async function loadAll(){
-  const [a,b,c,d,f,g,h,k,en,du,mx,au,hi,pc]=await Promise.all([sb.from('vb_clientes').select('*').order('nombres').limit(10000),sb.from('vb_proyectos').select('*'),sb.from('vb_lotes').select('*').limit(20000),
-    sb.from('vb_empresa').select('*').eq('id',1).maybeSingle(),sb.from('vb_boletas').select('*').order('created_at',{ascending:false}).limit(20000),sb.from('vb_abonos').select('id,nro_operacion,cliente_id,lote_id,monto,fecha_abono').limit(50000),sb.from('vb_cuotas').select('*').order('nro').limit(50000),sb.from('vb_envios_sunat').select('*').order('created_at',{ascending:false}).limit(30),sb.from('vb_boleta_enlaces').select('id,boleta_id,url,created_at').order('created_at').limit(50000),sb.from('vb_lote_duenos').select('*').limit(20000),sb.from('vb_mora_exenciones').select('*').order('solicitado_at',{ascending:false}).limit(20000),sb.rpc('vb_puede_autorizar'),sb.from('vb_historial').select('id').limit(1),sb.from('vb_cuotas').select('grupo').limit(1)]);
+  const [a,b,c,d,f,g,h,k,en,du,mx,au,hi,pc]=await Promise.all([todo(()=>sb.from('vb_clientes').select('*').order('nombres').order('id')),sb.from('vb_proyectos').select('*'),todo(()=>sb.from('vb_lotes').select('*').order('id')),
+    sb.from('vb_empresa').select('*').eq('id',1).maybeSingle(),todo(()=>sb.from('vb_boletas').select('*').order('created_at',{ascending:false}).order('id')),todo(()=>sb.from('vb_abonos').select('id,nro_operacion,cliente_id,lote_id,monto,fecha_abono').order('id')),todo(()=>sb.from('vb_cuotas').select('*').order('nro').order('id')),sb.from('vb_envios_sunat').select('*').order('created_at',{ascending:false}).limit(30),todo(()=>sb.from('vb_boleta_enlaces').select('id,boleta_id,url,created_at').order('created_at').order('id')),todo(()=>sb.from('vb_lote_duenos').select('*').order('id')),todo(()=>sb.from('vb_mora_exenciones').select('*').order('solicitado_at',{ascending:false}).order('id')),sb.rpc('vb_puede_autorizar'),sb.from('vb_historial').select('id').limit(1),sb.from('vb_cuotas').select('grupo').limit(1)]);
   const e=a.error||b.error||c.error||d.error||f.error||g.error||h.error;
   if(e){V.err=dbErr(e);V.ready=true;render();return}
   V.cli=a.data||[];V.proy=b.data||[];V.lot=c.data||[];V.emp=d.data||null;V.bol=f.data||[];V.abo=g.data||[];V.cuo=h.data||[];V.env=k.error?[]:(k.data||[]);V.enl=en.error?[]:(en.data||[]);V.enlOk=!en.error;V.duen=du.error?[]:(du.data||[]);V.v18=!du.error;V.mex=mx.error?[]:(mx.data||[]);V.v19=!mx.error;V.aut=!au.error&&au.data===true;V.v20=!hi.error;V.v21=!pc.error;V.err='';V.ready=true;render();
@@ -1131,12 +1133,15 @@ function draftBoleta(d){
 const OVK=[['det','prod_descripcion'],['com','comentario']];
 /* el detalle completo, como sale en la boleta (descripción, lote y cuota), en un solo texto */
 const detTxt=b=>b.detalle_libre?String(b.prod_descripcion||''):[b.prod_descripcion,b.lote_texto,...(b.cuota_nro?[cuotaTxt(b)]:[])].filter(Boolean).join('\n');
-function applyOv(b,it){if(it&&it.ov){if(it.ov.det&&it.ov.det!==detTxt(b)){b.prod_descripcion=it.ov.det;b.detalle_libre=true}if(it.ov.com)b.comentario=it.ov.com}return b}
+/* mismo formato que el texto editado (mayúsculas, sin espacios dobles ni líneas vacías), para comparar */
+const detN=t=>String(t||'').toUpperCase().split('\n').map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).join('\n');
+function applyOv(b,it){if(it&&it.ov){if(it.ov.det&&it.ov.det!==detN(detTxt(b))){b.prod_descripcion=it.ov.det;b.detalle_libre=true}if(it.ov.com)b.comentario=it.ov.com}return b}
 /* lee los campos editados de cada boleta; marca en rojo los que quedaron vacíos */
 function ovRead(items){
   let ok=true;
   items.forEach((it,i)=>{const ov={};OVK.forEach(([k])=>{const e=$('#pv-'+k+'-'+i);if(!e)return;const v=k==='det'?String(e.value||'').toUpperCase().split('\n').map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).join('\n'):U(e.value).replace(/\s+/g,' ').trim();
-    if(!v){setErr('pv-'+k+'-'+i,k==='com'?'Escribe el comentario.':'Escribe el detalle.');ok=false}ov[k]=v});
+    if(!v){setErr('pv-'+k+'-'+i,k==='com'?'Escribe el comentario.':'Escribe el detalle.');ok=false}
+    ov[k]=v});
    if(Object.keys(ov).length)it.ov=ov});
   if(!ok){const e=$('#mf .err:not(:empty)');if(e)e.scrollIntoView({block:'center',behavior:'smooth'})}
   return ok;
@@ -1144,12 +1149,15 @@ function ovRead(items){
 /* solo se envía a Supabase lo que cambió respecto del texto del sistema */
 function ovParams(it,base){
   const p={};if(!it.ov)return p;
-  if(it.ov.det&&it.ov.det!==detTxt(base)){p.p_detalle=it.ov.det;p.p_detalle_libre=true}
+  if(it.ov.det&&it.ov.det!==detN(detTxt(base))){p.p_detalle=it.ov.det;p.p_detalle_libre=true}
   if(it.ov.com&&it.ov.com!==base.comentario)p.p_comentario=it.ov.com;
   return p;
 }
 const pvIn=(id,v,area,ph)=>`<div class="fld" style="margin:4px 0">${area?`<textarea id="${id}" rows="${Math.max(3,String(v).split('\n').length+1)}" maxlength="500" aria-label="${ph}" style="text-transform:uppercase">${esc(v)}</textarea>`:`<input id="${id}" value="${esc(v)}" maxlength="200" aria-label="${ph}" autocomplete="off" style="text-transform:uppercase">`}<div class="hint">${ph}</div><div class="err" id="e-${id}" role="alert"></div></div>`;
 /* botón para activar la edición (y para volver al texto del sistema) */
+/* boleta nueva de cuota: si al editar se quita la línea de la cuota (p. ej. «CUOTA 21 PAGADA») sale un aviso en rojo; no impide emitir */
+const pvCuoAv=(b,i)=>{const ct=!b.externa&&b.cuota_nro?detN(cuotaTxt(b)):'';return ct?`<div class="small" id="pv-cw-${i}" data-ct="${esc(ct)}" style="color:var(--bad);display:none">Se recomienda dejar la línea «${esc(ct)}» en el detalle. Sin ella igual se emite y se cuenta como pagado.</div>`:''};
+const pvCuoChk=t=>{const i=t.id.slice(7),w=$('#pv-cw-'+i);if(w)w.style.display=detN(t.value).split('\n').includes(w.dataset.ct)?'none':''};
 const pvEditBtn=on=>`<button type="button" class="btn" data-act="v-pv-edit">${on?'↺ Volver al texto original':'✎ Editar detalle y comentario'}</button>`;
 function bolHtml(b,ei){
   const ed=ei!=null&&ei!==false;
@@ -1160,7 +1168,7 @@ function bolHtml(b,ei){
    <dl class="dl" style="margin-top:10px"><dt>Señor (es)</dt><dd>${esc(b.cli_nombre)}</dd><dt>${b.cli_tipo_doc==='RUC'?'R.U.C.':'DNI'}</dt><dd class="mono">${esc(b.cli_num_doc)}</dd><dt>Dirección</dt><dd>${esc(b.cli_direccion)}</dd><dt>Distrito / Ciudad</dt><dd>${esc(b.cli_distrito)} / ${esc(b.cli_provincia)}</dd>
    <dt>Fecha de emisión y vencimiento</dt><dd>${fdate(b.fecha_emision)}</dd><dt>Moneda / Pago</dt><dd>${b.moneda==='USD'?'DÓLARES':'SOL'} · CONTADO</dd><dt>Vendedor</dt><dd>${VEND}</dd>
    <dt>Tipo</dt><dd>${esc(tipoLbl(b.tipo))}${b.externa?' · <span class="small">boleta anterior, ya emitida en SUNAT</span>':''}</dd>
-   <dt>Detalle</dt><dd>${ed?`<b class="mono">${esc(b.prod_codigo)}</b>${pvIn('pv-det-'+ei,detTxt(b),true,'Detalle completo · Cant. 1 UN')}`
+   <dt>Detalle</dt><dd>${ed?`<b class="mono">${esc(b.prod_codigo)}</b>${pvIn('pv-det-'+ei,detTxt(b),true,'Detalle completo · Cant. 1 UN')}${pvCuoAv(b,ei)}`
      :b.detalle_libre?`<b class="mono">${esc(b.prod_codigo)}</b> ${String(b.prod_descripcion||'').split('\n').map(esc).join('<br>')}<div class="small">Cant. 1 UN</div>`
      :`<b class="mono">${esc(b.prod_codigo)}</b> ${esc(b.prod_descripcion)}<div class="small">${esc(b.lote_texto)} · Cant. 1 UN</div>${b.cuota_nro?`<div class="small"><b>${esc(cuotaTxt(b))}</b></div>`:''}`}</dd>
    <dt>Comentario</dt><dd>${ed?pvIn('pv-com-'+ei,b.comentario,true,'Comentario'):esc(b.comentario)}</dd>
@@ -2367,6 +2375,7 @@ document.addEventListener('submit',ev=>{
 });
 document.addEventListener('input',ev=>{
   const t=ev.target,k=t.dataset&&t.dataset.actIn;
+  if(t.id&&t.id.startsWith('pv-det-')){pvCuoChk(t);return}
   if(k==='vfq'){V.fq=t.value;V.page=1;render();return}
   if(k==='vcq'){V.cq=t.value;render();return}
   if(k==='vbf'&&t.type!=='date'&&t.tagName!=='SELECT'){V.bf[t.dataset.k]=t.value.trim();V.bpage=1;render();return}
