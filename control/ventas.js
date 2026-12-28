@@ -19,7 +19,11 @@ st.textContent=`
 .vh{display:flex;flex-direction:column}.vh-it{display:grid;grid-template-columns:96px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.vh-when{display:flex;flex-direction:column;font-size:12px;color:var(--ink2)}.vh-when b{color:var(--ink);font-size:13px}
 .vh-what{display:flex;flex-direction:column;gap:3px;min-width:0}.vh-det{font-size:13px;color:var(--ink2);overflow-wrap:anywhere}.vh-d{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:baseline}.vh-d span{color:var(--ink2);min-width:120px}.vh-d s{color:var(--bad);opacity:.85}.vh-d b{color:var(--ok)}.vh-mot{font-size:13px;background:var(--surface2);border-radius:8px;padding:4px 8px;align-self:flex-start}
 @media(max-width:640px){.vh-it{grid-template-columns:1fr;gap:4px}.vh-when{flex-direction:row;gap:8px}.vh-d span{min-width:0;width:100%}}
-.vb-ct tr.vb-g1>td{border-top:2px solid var(--line)}.vb-ct tr.vb-pt>td:first-child .small{white-space:nowrap}
+.vb-ct tr.vb-g1>td{border-top:2px solid var(--line)}
+.vb-cg>tbody>tr>td{vertical-align:middle;border-top:1px solid var(--line)}.vb-cg td.vb-gn{border-right:1px solid var(--line);width:1%;white-space:nowrap}.vb-cg td.vb-gn b{display:block;font-size:20px;line-height:1.1}
+.vb-cg .vb-pts{min-width:560px;padding-top:2px;padding-bottom:2px}.vb-ptr{display:grid;grid-template-columns:minmax(150px,1.5fr) minmax(70px,1fr) minmax(70px,1fr) minmax(90px,1.1fr) 56px 40px 78px;gap:10px;align-items:center;padding:6px 0;font-size:13px}
+.vb-ptr+.vb-ptr{border-top:1px dashed var(--line)}.vb-ptr .n{text-align:right}.vb-pth{padding:0;font-weight:inherit}.vb-pv{display:flex;align-items:center;gap:8px;min-width:0}.vb-pv i{width:8px;height:8px;border-radius:50%;flex:none}.vb-pv .small{white-space:nowrap}
+.vb-cg td .pill+.small{display:block;margin-top:3px}.vb-gbar{display:block;width:96px;height:4px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:4px}.vb-gbar i{display:block;height:4px}.vb-ct tr.vb-pt>td:first-child .small{white-space:nowrap}
 .vb-si{white-space:nowrap}
 .vb-duen{margin-top:10px;border:1px dashed var(--line);border-radius:10px;padding:10px;background:var(--surface2)}
 .vb-drow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;border-top:1px solid var(--line);padding:6px 0;margin-top:6px}
@@ -84,7 +88,13 @@ st.textContent=`
 .vb-lc .bd{flex:none;align-self:center;border-radius:999px;padding:5px 12px;background:var(--surface2);font-size:13px;font-weight:600;white-space:nowrap}
 .vb-lc .bd.venc{background:var(--bad-bg);color:var(--bad)}
 .vb-lc .in{padding:0 16px 14px}
-@container (max-width:720px){.vb-ct thead{display:none}.vb-ct,.vb-ct tbody,.vb-ct tr,.vb-ct td{display:block;width:100%}
+@container (max-width:720px){.vb-ct thead{display:none}
+ .vb-cg td.vb-gn{border-right:0;width:100%;white-space:normal}.vb-cg td.vb-gn b{display:inline;font-size:18px}
+ .vb-cg td.vb-pts{display:block;min-width:0;padding:0}.vb-cg td.vb-pts::before{content:none}
+ .vb-ptr{grid-template-columns:minmax(0,1fr) auto auto auto;gap:4px 8px;padding:8px 0;border-top:1px dashed var(--line)}
+ .vb-ptr>.vb-pv{grid-column:1/4}.vb-ptr>[data-l="Monto"]{grid-column:4}.vb-ptr>[data-l="Pagado"]{display:none}
+ .vb-ptr>.vb-z{display:none}.vb-ptr>[data-l="Pagada el"]{grid-column:1;font-size:12px;color:var(--ink2);text-align:left;white-space:nowrap}.vb-ptr>[data-l="Pagada el"]::before{content:'Pagó ';color:var(--muted)}
+.vb-ct,.vb-ct tbody,.vb-ct tr,.vb-ct td{display:block;width:100%}
  .vb-ct tr{border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin:0 0 8px}
  .vb-ct td,.vb-ct td.n{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:3px 0;border:0;text-align:right;white-space:normal}
  .vb-ct td::before{content:attr(data-l);color:var(--muted);font-size:12px;text-align:left;flex:none}
@@ -1637,7 +1647,30 @@ function cronFull(lid){
      ${MV?(x_=>`<td class="n" data-l="Mora (S/)">${x_&&x_.dias?`<b style="color:${x_.mora>0?'var(--bad)':'inherit'}">${m2(x_.mora)}</b><span class="small">${x_.dias} d${x_.corre?' y sigue':''}${x_.ex?' · −'+x_.ex+' d exentos':''}</span>${x_.sol?'<span class="small" style="color:var(--hi)">'+x_.sol+' d por autorizar</span>':''}${x_.dias-x_.ex-x_.sol>0?`<button type="button" class="btn sm ghost" data-act="v-exe" data-id="${q.id}">Exentar</button>`:''}`:'–'}</td>`)(M.C.find(c=>c.q.id===q.id)):''}
      <td class="act" data-l="">${nB?`<button type="button" class="btn sm" data-act="v-links" data-id="${q.id}" title="Ver boletas y comprobantes de la ${esc(qLbl(q).toLowerCase())}">Ver más</button>`:''}</td></tr>`}).join('');
   const mH=!V.v19?'':M.tar==null?'<p class="hint" style="margin:0 0 6px"><span class="pill c">Falta: mora por día del proyecto</span> Defínela en Proyectos y lotes › Editar datos de venta.</p>':M.tot>0.005||M.sol?`<p class="hint" style="margin:0 0 6px">Mora del lote (${money2(M.tar)} por día): <b>${money2(M.tot)}</b> · pagada ${money2(M.pag)} · <b style="color:${M.pend>0.005?'var(--bad)':'var(--ok)'}">pendiente ${money2(M.pend)}</b>${M.sol?' · '+M.sol+' d de exención por autorizar':''}</p>`:'';
+  if(E.some(e=>e.q.grupo))return mH+cronGrp(E,rest,PR,M,MV,S_,m2);
   return mH+`<div class="scroll vb-ctw"><table class="vb-ct" data-nofit="1"><thead><tr><th class="n">N.°</th><th class="n">Vence</th><th class="n">Cuota (${S_})</th><th class="n">Pagado (${S_})</th><th class="n">Restante (${S_})</th><th>Estado</th><th class="n">Pagada el</th><th class="n">Comprobantes</th><th class="n">Boletas</th>${MV?'<th class="n">Mora (S/)</th>':''}<th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+/* cronograma de un lote con cuotas en partes: una fila por cuota con sus partes dentro;
+   estado, restante, mora y «Exentar» van una sola vez por cuota (la mora corre desde la última parte) */
+const PDOT={Pagada:'var(--ok)',Vencida:'var(--bad)',Atrasada:'var(--hi)',Incompleta:'var(--warn)','Por vencer':'var(--info)'};
+function cronGrp(E,rest,PR,M,MV,S_,m2){
+  const G=[];E.forEach((e,i)=>{const k=e.q.grupo||e.q.nro,g=G[G.length-1];if(g&&g.k===k)g.P.push([e,i]);else G.push({k,P:[[e,i]]})});
+  const hoyF=hoy(),ptH=`<div class="vb-ptr vb-pth"><span>Vence</span><span class="n">Monto</span><span class="n">Pagado</span><span>Pagada el</span><span class="n" title="Comprobantes">Comp.</span><span class="n">Bol.</span><span></span></div>`;
+  const rows=G.map(g=>{const P=g.P,nP=P.length,[eU,iU]=P[nP-1],np=P.filter(([e])=>e.pagada).length,tot=P.reduce((a,[e])=>a+e.cuo,0);
+    const S=P.map(([e])=>cuotaEst(e.q)),est=np===nP?'Pagada':S.includes('Vencida')?'Vencida':S.includes('Atrasada')?'Atrasada':S.includes('Incompleta')?'Incompleta':'Por vencer';
+    const pts=P.map(([e],j)=>{const q=e.q,st=S[j],B=e.refs.map(id=>V.bol.find(b=>b.id===id)).filter(Boolean),nB=B.length,nC=B.filter(b=>enlDe(b.id).length).length;
+      return `<div class="vb-ptr"><span class="vb-pv"><i style="background:${PDOT[st]||'var(--muted)'}" title="${esc(st)}"></i><span class="mono">${fdate(q.fecha_venc)}</span><span class="small">parte ${q.parte||j+1} de ${nP}</span></span>
+       <span class="n mono" data-l="Monto">${m2(e.cuo)}</span><span class="n mono" data-l="Pagado">${e.pag>0.005?m2(e.pag):'–'}</span>
+       <span data-l="Pagada el"${!e.pagada&&!(e.pag>0.005)&&!PR.has(q.id)?' class="vb-z"':''}>${e.pagada?(e.fpag?'<span class="mono">'+fdate(e.fpag)+'</span>':'<span class="small">antes del sistema</span>'):!e.pagada&&e.pag>0.005?`<span class="small" style="color:var(--warn)">faltan ${m2(e.aj)}</span>`:'–'}${PR.has(q.id)?'<span class="small" style="color:var(--bad);display:block">boleta por registrar</span>':''}</span>
+       <span class="n${nB?'':' vb-z'}" data-l="Comprobantes">${nB?(nC<nB?`<span class="vb-cnt warn" title="Falta${nB-nC>1?'n':''} ${nB-nC} comprobante${nB-nC>1?'s':''}">${nC} de ${nB}</span>`:`<span class="vb-cnt">${nC}</span>`):'–'}</span><span class="n${nB?'':' vb-z'}" data-l="Boletas">${nB?`<span class="vb-cnt">${nB}</span>`:'–'}</span>
+       <span class="n">${nB?`<button type="button" class="btn sm" data-act="v-links" data-id="${q.id}" title="Ver boletas y comprobantes de la ${esc(qLbl(q).toLowerCase())}">Ver más</button>`:''}</span></div>`}).join('');
+    const x_=MV?M.C.find(c=>c.q.id===eU.q.id):null;
+    return `<tr><td class="vb-gn" data-l="Cuota"><b class="mono">${g.k}</b><span class="small mono">${m2(tot)}</span></td>
+     <td class="vb-pts">${pts}</td>
+     <td data-l="Estado"><span class="pill ${CEST[est]}">${est}</span><span class="small">${np} de ${nP} partes</span><span class="vb-gbar" aria-hidden="true"><i style="width:${Math.round(np/nP*100)}%;background:${PDOT[est]}"></i></span></td>
+     <td class="n" data-l="Restante (${S_})">${m2(rest[iU])}</td>
+     ${MV?`<td class="n" data-l="Mora (S/)">${x_&&x_.dias?`<b style="color:${x_.mora>0?'var(--bad)':'inherit'}">${m2(x_.mora)}</b><span class="small">${x_.dias} d${x_.corre?' y sigue':''}${x_.ex?' · −'+x_.ex+' d exentos':''}</span>${x_.sol?'<span class="small" style="color:var(--hi)">'+x_.sol+' d por autorizar</span>':''}${x_.dias-x_.ex-x_.sol>0?`<button type="button" class="btn sm ghost" data-act="v-exe" data-id="${eU.q.id}">Exentar</button>`:''}`:'–'}</td>`:''}</tr>`}).join('');
+  return `<div class="scroll vb-ctw"><table class="vb-ct vb-cg" data-nofit="1"><thead><tr><th>Cuota</th><th class="vb-pts">${ptH}</th><th>Estado de la cuota</th><th class="n">Restante (${S_})</th>${MV?'<th class="n">Mora (S/)</th>':''}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 /* tarjeta de un lote en Cobranza › Cronogramas (plegable; la tabla se arma al abrirla) */
 function cobCard(x,open){

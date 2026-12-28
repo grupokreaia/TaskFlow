@@ -192,6 +192,35 @@ details.fgrp>.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));g
 .tb-title span{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .who{display:flex;align-items:center;gap:9px;padding:3px 12px 3px 3px;border:1px solid var(--line);border-radius:99px;background:var(--surface);max-width:46vw;flex:none}
 .who[hidden]{display:none}
+/* tema por usuario: botón de la barra y panel para elegir modo y color */
+.tb-theme{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;margin-left:auto;padding:0}
+.tb-theme span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tb-theme:hover{border-color:var(--accent)}.tb-theme svg{width:22px;height:22px;color:var(--accent);flex:none}
+.tb-theme .br{stroke:var(--surface);stroke-width:1.8px;paint-order:stroke;stroke-linejoin:round}.tb-theme+.who{margin-left:0}
+.thpop{position:fixed;z-index:1200;top:60px;right:16px;width:min(320px,calc(100vw - 24px));background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:14px;display:flex;flex-direction:column;gap:12px}
+.thpop[hidden]{display:none}.thpop h2{margin:0;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.thpop .lb{font-size:12px;color:var(--muted);margin-bottom:6px}
+.th-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.th-seg button{border:0;background:none;color:var(--ink2);padding:8px 4px;min-height:38px;font:inherit;font-size:13px;cursor:pointer}.th-seg button+button{border-left:1px solid var(--line)}
+.th-seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.th-sw{display:flex;flex-wrap:wrap;gap:8px}
+.th-sw button{width:36px;height:36px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.th-sw button[aria-pressed="true"]{border-color:var(--ink);outline:2px solid var(--surface);outline-offset:-4px}
+.thpop{width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 76px);overflow:auto}
+.thpk{display:grid;grid-template-columns:minmax(0,1fr) 22px 170px;gap:12px;align-items:start}
+.thsv{position:relative;aspect-ratio:1;border-radius:8px;cursor:crosshair;touch-action:none;background-image:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,transparent)}
+.thsv i{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.5);pointer-events:none}
+.thh{position:relative;height:100%;min-height:120px;border-radius:6px;cursor:ns-resize;touch-action:none;background:linear-gradient(to bottom,#f00,#f0f,#00f,#0ff,#0f0,#ff0,#f00)}
+.thh i{position:absolute;left:-4px;right:-4px;height:6px;margin-top:-3px;border:2px solid #fff;border-radius:4px;box-shadow:0 0 0 1px rgba(0,0,0,.5);pointer-events:none}
+.thsv:focus-visible,.thh:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.thside{display:flex;flex-direction:column;gap:10px}
+.thnc{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:center;font-size:11px;color:var(--muted)}.thnc span:nth-child(2),.thnc span:nth-child(4){height:28px;border:1px solid var(--line)}.thnc span:nth-child(2){border-radius:6px 6px 0 0}.thnc span:nth-child(4){border-radius:0 0 6px 6px;margin-top:-2px}
+.thf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}.thf label{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--ink2)}.thf label span{width:12px}
+.thf input{width:100%;min-width:0;padding:5px 6px;font-family:var(--mono);font-size:13px}.thf .hx{grid-column:1/-1}.thf .hx input{text-transform:uppercase}
+@media (max-width:560px){.thpk{grid-template-columns:minmax(0,1fr) 22px}.thside{grid-column:1/-1}.thsv{max-height:260px;aspect-ratio:auto;height:240px}}
+.th-prev{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.th-prev .p1{background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:6px 12px;font-weight:600}.th-prev .p2{background:var(--accent-soft);color:var(--accent);border-radius:99px;padding:3px 10px;font-weight:600}
+.th-act{display:flex;justify-content:space-between;gap:8px;align-items:center}
 .who .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:600;overflow:hidden;flex:none;background:var(--accent)}
 .who .av img{width:100%;height:100%;object-fit:cover;display:block}
 .who .tx{display:flex;flex-direction:column;line-height:1.15;min-width:0}
@@ -299,8 +328,10 @@ td.act .btn+.btn{margin-left:4px}
 <header class="topbar">
   <a class="back" href="../" title="Volver a TaskFlow" aria-label="Volver a TaskFlow"><span class="ic"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></span><span class="bt">Volver a TaskFlow</span></a>
   <div class="tb-title"><b>Krea Control</b><span>Información de la empresa, un panel por proceso</span></div>
+  <button type="button" class="tb-theme" id="tb-theme" title="Elegir tema" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.6 2.6C5.4 2.6 1.4 6.5 1.4 11.4c0 4.9 3.6 9.6 8.2 9.6 1.7 0 2.5-1 2.2-2.3-.3-1.2.2-2.3 1.5-2.3 1.8 0 3-.6 4-1.7 1.2-1.3 2-3.1 2-4.9 0-4.3-3.8-7.2-8.7-7.2zM5.4 14.2a1.5 1.5 0 1 0 0 .01zM5.6 9.6a1.5 1.5 0 1 0 0 .01zM9.2 6.6a1.5 1.5 0 1 0 0 .01zM13.6 7.2a1.5 1.5 0 1 0 0 .01z"/><path class="br" fill="currentColor" d="M22.8 1.6c-.7 1.3-2.1 1.6-3.1 2.1-1.1.6-1.7 1.7-1.4 2.8l.3.4-6.4 10.8c-.5.9.5 1.6 1.2.8l7.6-9.9.5-.1c1.4-.5 2.2-1.9 2.2-3.3 0-1.3-.4-2.5-.9-3.6z"/></svg><span>Elegir tema</span></button>
   <div class="who" id="who" hidden></div>
 </header>
+<div class="thpop" id="thpop" role="dialog" aria-label="Elegir tema" hidden></div>
 <div class="shell">
   <aside class="side" aria-label="Procesos">
     <ul class="mods" id="mods"></ul>
@@ -422,6 +453,102 @@ const fdate=iso=>{if(!iso||!/^\d{4}-\d{2}-\d{2}$/.test(iso))return '';const [y,m
 const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const lsGet=(k,f)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):f}catch(e){return f}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+/* ===== Tema por usuario: modo (automático/claro/oscuro) y color principal.
+   Se guarda en ctl_docs (colección 'tema', id = usuario) y una copia en este equipo para aplicarlo al abrir ===== */
+const TH_PRE=['#0B6B5D','#0E7490','#1B5799','#4338CA','#6D28D9','#BE185D','#A5231B','#C2410C','#B7791F','#3F7A1E','#475569','#8A5A2B'];
+const thHex=c=>/^#[0-9a-f]{6}$/i.test(c||'')?c.toUpperCase():null;
+const thRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const thToHex=a=>'#'+a.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('').toUpperCase();
+const thMix=(a,b,t)=>{const x=thRgb(a),y=thRgb(b);return thToHex(x.map((v,i)=>v+(y[i]-v)*t))};
+const thLum=h=>{const c=thRgb(h).map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+const thCon=(a,b)=>{const x=thLum(a),y=thLum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+/* el color elegido se ajusta para que el texto se lea: en claro se oscurece hasta contrastar con el fondo; en oscuro se aclara */
+function thVars(c,dark){
+  const bg=dark?'#15221F':'#FFFFFF';let a=c;
+  for(let i=0;i<20&&thCon(a,bg)<4.5;i++)a=thMix(a,dark?'#FFFFFF':'#000000',.12);
+  const ink=thCon(a,'#FFFFFF')>=thCon(a,'#111111')?'#FFFFFF':'#111111';
+  return `--accent:${a};--accent-ink:${ink};--accent-soft:${dark?thMix(a,'#15221F',.78):thMix(a,'#FFFFFF',.85)}`;
+}
+function applyTheme(t){
+  t=t||{};const r=document.documentElement;
+  if(t.modo==='claro')r.dataset.theme='light';else if(t.modo==='oscuro')r.dataset.theme='dark';else delete r.dataset.theme;
+  let st=document.getElementById('th-css');if(!st){st=document.createElement('style');st.id='th-css';document.head.appendChild(st)}
+  const c=thHex(t.color);
+  st.textContent=c?`:root{${thVars(c,false)}}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${thVars(c,true)}}}:root[data-theme="dark"]{${thVars(c,true)}}`:'';
+}
+let TH=(lsGet('ctl_tema',null)||{}).t||{};applyTheme(TH);
+async function loadTheme(uid){
+  const r=await sb.from('ctl_docs').select('data').eq('collection','tema').eq('id',uid).maybeSingle();
+  if(r.error)return;TH=(r.data&&r.data.data)||{};applyTheme(TH);lsSet('ctl_tema',{uid,t:TH});if(!$('#thpop').hidden)thRender();
+}
+let thSaveT;
+function thSet(p){
+  TH={...TH,...p};applyTheme(TH);thRender();
+  const uid=S.t&&S.t.who&&S.t.who.uid;if(!uid)return;lsSet('ctl_tema',{uid,t:TH});
+  clearTimeout(thSaveT);thSaveT=setTimeout(async()=>{
+    const r=await sb.from('ctl_docs').upsert({collection:'tema',id:uid,data:TH,updated_at:new Date().toISOString()});
+    toast(r.error?'No se pudo guardar el tema. Intenta de nuevo.':'Tema guardado para tu usuario');
+  },600);
+}
+function thRender(){
+  const el=$('#thpop'),m=TH.modo||'auto',c=thHex(TH.color);if(c){THp=thHex2Hsv(c);THx=c}else THx=null;
+  el.innerHTML=`<h2>Elegir tema<button type="button" class="btn sm ghost" data-th="close">Cerrar</button></h2>
+   <div><div class="lb">Modo</div><div class="th-seg" role="group" aria-label="Modo">${[['auto','Automático'],['claro','Claro'],['oscuro','Oscuro']].map(([k,l])=>`<button type="button" data-th="modo" data-v="${k}" aria-pressed="${m===k}">${l}</button>`).join('')}</div></div>
+   <div><div class="lb">Color principal</div><div class="th-sw">${TH_PRE.map(h=>`<button type="button" data-th="color" data-v="${h}" style="background:${h}" aria-label="Color ${h}" title="${h}" aria-pressed="${c===h}"></button>`).join('')}</div></div>
+   <div><div class="lb">Otro color (toda la gama)</div><div class="thpk">
+    <div class="thsv" id="th-sv" tabindex="0" role="slider" aria-label="Saturación y brillo (flechas)" aria-valuetext=""><i id="th-svk"></i></div>
+    <div class="thh" id="th-hue" tabindex="0" role="slider" aria-label="Tono" aria-valuemin="0" aria-valuemax="360"><i id="th-huek"></i></div>
+    <div class="thside"><div class="thnc"><span>nuevo</span><span id="th-new"></span><span>actual</span><span id="th-cur" style="background:${THcur||'var(--accent)'}"></span></div>
+     <div class="thf">${[['h','H','°',360],['r','R','',255],['s','S','%',100],['g','G','',255],['v','B','%',100],['b','B','',255]].map(([k,l,u,mx])=>`<label><span>${l}:</span><input type="number" id="th-${k}" min="0" max="${mx}" inputmode="numeric" aria-label="${l}${u?' '+u:''}">${u}</label>`).join('')}
+      <label class="hx"><span>#</span><input type="text" id="th-hex" maxlength="7" aria-label="Código del color"></label></div><div class="err" id="e-th-hex" role="alert"></div></div>
+   </div></div>
+   <div class="th-prev"><span class="p1">Botón</span><span class="p2">Etiqueta</span><span>Vista previa</span></div>
+   <div class="th-act"><button type="button" class="btn sm" data-th="reset">Restablecer</button><span class="small" style="color:var(--muted)">Se guarda solo para ti</span></div>`;
+  thPaint();
+}
+/* selector de color tipo editor: cuadro (saturación y brillo), barra de tono, H S B, R G B y código # */
+let THcur=null,THp={h:170,s:90,v:42},THx=null;/* THx: código exacto escrito o elegido (evita redondeos al pasar por H S B) */
+const thHsv2Hex=({h,s,v})=>{s/=100;v/=100;const f=n=>{const k=(n+h/60)%6;return v-v*s*Math.max(0,Math.min(k,4-k,1))};return thToHex([f(5),f(3),f(1)].map(x=>x*255))};
+const thHex2Hsv=hx=>{const [r,g,b]=thRgb(hx).map(x=>x/255),mx=Math.max(r,g,b),d=mx-Math.min(r,g,b);let h=0;
+  if(d)h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h=Math.round((h*60+360)%360);return {h,s:Math.round(mx?d/mx*100:0),v:Math.round(mx*100)}};
+function thPaint(skip){
+  const hx=THx||thHsv2Hex(THp),[r,g,b]=thRgb(hx),sv=$('#th-sv');if(!sv)return;
+  sv.style.backgroundColor=`hsl(${THp.h},100%,50%)`;sv.setAttribute('aria-valuetext',`saturación ${THp.s}%, brillo ${THp.v}%`);
+  $('#th-svk').style.left=THp.s+'%';$('#th-svk').style.top=(100-THp.v)+'%';$('#th-huek').style.top=(100-THp.h/3.6)+'%';$('#th-hue').setAttribute('aria-valuenow',THp.h);
+  $('#th-new').style.background=hx;
+  const F={h:THp.h,s:THp.s,v:THp.v,r,g,b};Object.keys(F).forEach(k=>{const e=$('#th-'+k);if(e&&e!==skip)e.value=F[k]});
+  const he=$('#th-hex');if(he&&he!==skip)he.value=hx.slice(1);
+}
+/* vista en vivo mientras se mueve; se guarda al soltar o al terminar de escribir */
+const thLive=()=>{TH.color=THx||thHsv2Hex(THp);applyTheme(TH)};
+const thCommit=()=>thSet({color:THx||thHsv2Hex(THp)});
+function thDrag(el,ev,fn){el.setPointerCapture(ev.pointerId);const mv=e=>{THx=null;const r=el.getBoundingClientRect();fn(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)));thPaint();thLive()};
+  mv(ev);const up=()=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);thCommit()};
+  el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)}
+document.addEventListener('pointerdown',ev=>{const t=ev.target;
+  if(t.id==='th-sv'){ev.preventDefault();thDrag(t,ev,(x,y)=>{THp.s=Math.round(x*100);THp.v=Math.round((1-y)*100)})}
+  else if(t.id==='th-hue'){ev.preventDefault();thDrag(t,ev,(x,y)=>{THp.h=Math.round((1-y)*360)})}});
+document.addEventListener('keydown',ev=>{const t=ev.target,k=ev.key,d=ev.shiftKey?10:1;if(!t.id||!['th-sv','th-hue'].includes(t.id)||!k.startsWith('Arrow'))return;ev.preventDefault();THx=null;
+  if(t.id==='th-hue')THp.h=Math.max(0,Math.min(360,THp.h+((k==='ArrowUp'||k==='ArrowRight')?d:-d)));
+  else{if(k==='ArrowLeft')THp.s=Math.max(0,THp.s-d);if(k==='ArrowRight')THp.s=Math.min(100,THp.s+d);if(k==='ArrowUp')THp.v=Math.min(100,THp.v+d);if(k==='ArrowDown')THp.v=Math.max(0,THp.v-d)}
+  thPaint();thLive();clearTimeout(thSaveT);thSaveT=setTimeout(thCommit,500)});
+function thOpen(open){
+  const el=$('#thpop'),b=$('#tb-theme');el.hidden=!open;b.setAttribute('aria-expanded',String(open));
+  if(open){THcur=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();thRender();const x=el.querySelector('[aria-pressed="true"]');(x||el.querySelector('button')).focus()}else b.focus();
+}
+document.addEventListener('click',ev=>{
+  const t=ev.target;if(t.closest&&t.closest('#tb-theme')){thOpen($('#thpop').hidden);return}
+  const pop=$('#thpop');if(!pop||pop.hidden)return;
+  if(!t.closest('#thpop')){pop.hidden=true;$('#tb-theme').setAttribute('aria-expanded','false');return}
+  const b=t.closest('[data-th]');if(!b)return;const k=b.dataset.th;
+  if(k==='close')thOpen(false);else if(k==='modo')thSet({modo:b.dataset.v==='auto'?null:b.dataset.v});else if(k==='color')thSet({color:b.dataset.v});else if(k==='reset')thSet({modo:null,color:null});
+});
+document.addEventListener('input',ev=>{const t=ev.target;
+  if(t.id==='th-hex'){const v=t.value.trim(),e=$('#e-th-hex'),h=thHex(v.startsWith('#')?v:'#'+v);if(e)e.textContent=h||!v?'':'Escribe un código de 6 letras o números, como 1B5799.';if(h){THp=thHex2Hsv(h);THx=h;thPaint(t);thLive()}}
+  else if(/^th-[hsvrgb]$/.test(t.id||'')&&t.value!==''){const k=t.id.slice(3),mx={h:360,s:100,v:100,r:255,g:255,b:255}[k],n=Math.max(0,Math.min(mx,Math.round(Number(t.value)||0)));
+    if('hsv'.includes(k)){THp[k]=n;THx=null}else{const c=thRgb(THx||thHsv2Hex(THp));c['rgb'.indexOf(k)]=n;THx=thToHex(c);THp=thHex2Hsv(THx)}thPaint(t);thLive()}});
+document.addEventListener('change',ev=>{const t=ev.target;if((t.id==='th-hex'&&!$('#e-th-hex').textContent)||/^th-[hsvrgb]$/.test(t.id||'')){thPaint();thCommit()}});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('#thpop').hidden)thOpen(false)});
 const cmpTxt=(a,b)=>String(a||'').localeCompare(String(b||''),'es',{numeric:true});
 
 /* ---------- catálogos del formato ---------- */
@@ -523,7 +650,7 @@ async function loadWho(){
     const {data:{session}}=await sb.auth.getSession();if(!session)return;
     const uid=session.user.id;
     const r=await sb.from('profiles').select('name,color,avatar_url,role,area_id,username').eq('id',uid).maybeSingle();
-    const p=r.data;S.t.who={uid,name:(p&&p.name)||'',admin:!!(p&&p.role==='admin')};let name=(p&&p.name)||(session.user.email||'').split('@')[0]||'Usuario',sub='';
+    const p=r.data;S.t.who={uid,name:(p&&p.name)||'',admin:!!(p&&p.role==='admin')};loadTheme(uid);let name=(p&&p.name)||(session.user.email||'').split('@')[0]||'Usuario',sub='';
     if(p){if(p.role==='admin')sub='Administrador';
       else if(p.area_id){const a=await sb.from('areas').select('name').eq('id',p.area_id).maybeSingle();sub=(a.data&&a.data.name)||''}}
     const ini=name.split(' ').filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';
