@@ -20,6 +20,7 @@ st.textContent=`
 .vh-what{display:flex;flex-direction:column;gap:3px;min-width:0}.vh-det{font-size:13px;color:var(--ink2);overflow-wrap:anywhere}.vh-d{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:baseline}.vh-d span{color:var(--ink2);min-width:120px}.vh-d s{color:var(--bad);opacity:.85}.vh-d b{color:var(--ok)}.vh-mot{font-size:13px;background:var(--surface2);border-radius:8px;padding:4px 8px;align-self:flex-start}
 @media(max-width:640px){.vh-it{grid-template-columns:1fr;gap:4px}.vh-when{flex-direction:row;gap:8px}.vh-d span{min-width:0;width:100%}}
 .vb-ct tr.vb-g1>td{border-top:2px solid var(--line)}
+.vb-cgh{display:flex;justify-content:space-between;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:13px;color:var(--ink2);margin:0 0 8px}.vb-cgh b{color:var(--ink)}.vb-cgc{display:flex;gap:6px;flex-wrap:wrap}
 .vb-cg>tbody>tr>td{vertical-align:middle;border-top:1px solid var(--line)}.vb-cg td.vb-gn{border-right:1px solid var(--line);width:1%;white-space:nowrap}.vb-cg td.vb-gn b{display:block;font-size:20px;line-height:1.1}
 .vb-cg .vb-pts{min-width:560px;padding-top:2px;padding-bottom:2px}.vb-ptr{display:grid;grid-template-columns:minmax(150px,1.5fr) minmax(70px,1fr) minmax(70px,1fr) minmax(90px,1.1fr) 56px 40px 78px;gap:10px;align-items:center;padding:6px 0;font-size:13px}
 .vb-ptr+.vb-ptr{border-top:1px dashed var(--line)}.vb-ptr .n{text-align:right}.vb-pth{padding:0;font-weight:inherit}.vb-pv{display:flex;align-items:center;gap:8px;min-width:0}.vb-pv i{width:8px;height:8px;border-radius:50%;flex:none}.vb-pv .small{white-space:nowrap}
@@ -1670,7 +1671,13 @@ function cronGrp(E,rest,PR,M,MV,S_,m2){
      <td data-l="Estado"><span class="pill ${CEST[est]}">${est}</span><span class="small">${np} de ${nP} partes</span><span class="vb-gbar" aria-hidden="true"><i style="width:${Math.round(np/nP*100)}%;background:${PDOT[est]}"></i></span></td>
      <td class="n" data-l="Restante (${S_})">${m2(rest[iU])}</td>
      ${MV?`<td class="n" data-l="Mora (S/)">${x_&&x_.dias?`<b style="color:${x_.mora>0?'var(--bad)':'inherit'}">${m2(x_.mora)}</b><span class="small">${x_.dias} d${x_.corre?' y sigue':''}${x_.ex?' · −'+x_.ex+' d exentos':''}</span>${x_.sol?'<span class="small" style="color:var(--hi)">'+x_.sol+' d por autorizar</span>':''}${x_.dias-x_.ex-x_.sol>0?`<button type="button" class="btn sm ghost" data-act="v-exe" data-id="${eU.q.id}">Exentar</button>`:''}`:'–'}</td>`:''}</tr>`}).join('');
-  return `<div class="scroll vb-ctw"><table class="vb-ct vb-cg" data-nofit="1"><thead><tr><th>Cuota</th><th class="vb-pts">${ptH}</th><th>Estado de la cuota</th><th class="n">Restante (${S_})</th>${MV?'<th class="n">Mora (S/)</th>':''}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  /* resumen arriba: cuántas cuotas, su monto, en cuántas partes y qué días; y cuántas pagadas, vencidas y atrasadas */
+  const nP0=G[0].P.length,mc=G.length>1?G[0].P.reduce((a,[e])=>a+Number(e.q.monto),0):0,dias=[...new Set(G[0].P.map(([e])=>Number(String(e.q.fecha_venc).slice(8,10))))];
+  const cnt=k=>G.filter(g=>{const P=g.P,np=P.filter(([e])=>e.pagada).length;if(k==='p')return np===P.length;if(np===P.length)return false;const S=P.map(([e])=>cuotaEst(e.q));return k==='v'?S.includes('Vencida'):!S.includes('Vencida')&&S.includes('Atrasada')}).length;
+  const nPg=cnt('p'),nV=cnt('v'),nA=cnt('a');
+  const res=`<div class="vb-cgh"><span>${G.length} cuota${G.length>1?'s':''}${mc?' de <b class="mono">'+S_+' '+m2(mc)+'</b>':''} · cada cuota se paga en <b>${nP0} partes</b>${dias.length===nP0?' (día '+dias.join(' y día ')+')':''}</span>
+   <span class="vb-cgc"><span class="pill ok">${nPg} pagada${nPg===1?'':'s'}</span>${nV?`<span class="pill c">${nV} vencida${nV>1?'s':''}</span>`:''}${nA?`<span class="pill a">${nA} atrasada${nA>1?'s':''}</span>`:''}</span></div>`;
+  return res+`<div class="scroll vb-ctw"><table class="vb-ct vb-cg" data-nofit="1"><thead><tr><th>Cuota</th><th class="vb-pts">${ptH}</th><th>Estado de la cuota</th><th class="n">Restante (${S_})</th>${MV?'<th class="n">Mora (S/)</th>':''}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 /* tarjeta de un lote en Cobranza › Cronogramas (plegable; la tabla se arma al abrirla) */
 function cobCard(x,open){
