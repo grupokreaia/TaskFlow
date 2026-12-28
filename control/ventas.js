@@ -1137,12 +1137,10 @@ const detTxt=b=>b.detalle_libre?String(b.prod_descripcion||''):[b.prod_descripci
 const detN=t=>String(t||'').toUpperCase().split('\n').map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).join('\n');
 function applyOv(b,it){if(it&&it.ov){if(it.ov.det&&it.ov.det!==detN(detTxt(b))){b.prod_descripcion=it.ov.det;b.detalle_libre=true}if(it.ov.com)b.comentario=it.ov.com}return b}
 /* lee los campos editados de cada boleta; marca en rojo los que quedaron vacíos */
-function ovRead(items,nueva){
+function ovRead(items){
   let ok=true;
   items.forEach((it,i)=>{const ov={};OVK.forEach(([k])=>{const e=$('#pv-'+k+'-'+i);if(!e)return;const v=k==='det'?String(e.value||'').toUpperCase().split('\n').map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).join('\n'):U(e.value).replace(/\s+/g,' ').trim();
     if(!v){setErr('pv-'+k+'-'+i,k==='com'?'Escribe el comentario.':'Escribe el detalle.');ok=false}
-    /* boleta nueva de cuota: al editar el detalle no se puede perder la línea de la cuota (p. ej. «CUOTA 21 PAGADA») */
-    else if(nueva&&k==='det'&&it.cuota){const ct=detN(cuotaTxt(draftBoleta({...it,ov:null})));if(ct&&!v.split('\n').includes(ct)){setErr('pv-det-'+i,'El detalle debe llevar la línea «'+ct+'» (sola, en su propia línea).');ok=false}}
     ov[k]=v});
    if(Object.keys(ov).length)it.ov=ov});
   if(!ok){const e=$('#mf .err:not(:empty)');if(e)e.scrollIntoView({block:'center',behavior:'smooth'})}
@@ -1157,6 +1155,9 @@ function ovParams(it,base){
 }
 const pvIn=(id,v,area,ph)=>`<div class="fld" style="margin:4px 0">${area?`<textarea id="${id}" rows="${Math.max(3,String(v).split('\n').length+1)}" maxlength="500" aria-label="${ph}" style="text-transform:uppercase">${esc(v)}</textarea>`:`<input id="${id}" value="${esc(v)}" maxlength="200" aria-label="${ph}" autocomplete="off" style="text-transform:uppercase">`}<div class="hint">${ph}</div><div class="err" id="e-${id}" role="alert"></div></div>`;
 /* botón para activar la edición (y para volver al texto del sistema) */
+/* boleta nueva de cuota: si al editar se quita la línea de la cuota (p. ej. «CUOTA 21 PAGADA») sale un aviso en rojo; no impide emitir */
+const pvCuoAv=(b,i)=>{const ct=!b.externa&&b.cuota_nro?detN(cuotaTxt(b)):'';return ct?`<div class="small" id="pv-cw-${i}" data-ct="${esc(ct)}" style="color:var(--bad);display:none">Se recomienda dejar la línea «${esc(ct)}» en el detalle. Sin ella igual se emite y se cuenta como pagado.</div>`:''};
+const pvCuoChk=t=>{const i=t.id.slice(7),w=$('#pv-cw-'+i);if(w)w.style.display=detN(t.value).split('\n').includes(w.dataset.ct)?'none':''};
 const pvEditBtn=on=>`<button type="button" class="btn" data-act="v-pv-edit">${on?'↺ Volver al texto original':'✎ Editar detalle y comentario'}</button>`;
 function bolHtml(b,ei){
   const ed=ei!=null&&ei!==false;
@@ -1167,7 +1168,7 @@ function bolHtml(b,ei){
    <dl class="dl" style="margin-top:10px"><dt>Señor (es)</dt><dd>${esc(b.cli_nombre)}</dd><dt>${b.cli_tipo_doc==='RUC'?'R.U.C.':'DNI'}</dt><dd class="mono">${esc(b.cli_num_doc)}</dd><dt>Dirección</dt><dd>${esc(b.cli_direccion)}</dd><dt>Distrito / Ciudad</dt><dd>${esc(b.cli_distrito)} / ${esc(b.cli_provincia)}</dd>
    <dt>Fecha de emisión y vencimiento</dt><dd>${fdate(b.fecha_emision)}</dd><dt>Moneda / Pago</dt><dd>${b.moneda==='USD'?'DÓLARES':'SOL'} · CONTADO</dd><dt>Vendedor</dt><dd>${VEND}</dd>
    <dt>Tipo</dt><dd>${esc(tipoLbl(b.tipo))}${b.externa?' · <span class="small">boleta anterior, ya emitida en SUNAT</span>':''}</dd>
-   <dt>Detalle</dt><dd>${ed?`<b class="mono">${esc(b.prod_codigo)}</b>${pvIn('pv-det-'+ei,detTxt(b),true,'Detalle completo · Cant. 1 UN')}`
+   <dt>Detalle</dt><dd>${ed?`<b class="mono">${esc(b.prod_codigo)}</b>${pvIn('pv-det-'+ei,detTxt(b),true,'Detalle completo · Cant. 1 UN')}${pvCuoAv(b,ei)}`
      :b.detalle_libre?`<b class="mono">${esc(b.prod_codigo)}</b> ${String(b.prod_descripcion||'').split('\n').map(esc).join('<br>')}<div class="small">Cant. 1 UN</div>`
      :`<b class="mono">${esc(b.prod_codigo)}</b> ${esc(b.prod_descripcion)}<div class="small">${esc(b.lote_texto)} · Cant. 1 UN</div>${b.cuota_nro?`<div class="small"><b>${esc(cuotaTxt(b))}</b></div>`:''}`}</dd>
    <dt>Comentario</dt><dd>${ed?pvIn('pv-com-'+ei,b.comentario,true,'Comentario'):esc(b.comentario)}</dd>
@@ -1192,7 +1193,7 @@ function pvToggle(){
 async function doEmit(btn){
   const D=V.draft;if(!D)return;
   if(D.items&&D.items.length>1)return doEmitVarias(btn,D);
-  const d=D.items&&D.items[0]||D;clearErrs();if(D.edit&&!ovRead([d],true))return;btn.disabled=true;btn.textContent='Emitiendo…';
+  const d=D.items&&D.items[0]||D;clearErrs();if(D.edit&&!ovRead([d]))return;btn.disabled=true;btn.textContent='Emitiendo…';
   const c=cliBy(d.cli);
   const r=await sb.rpc('vb_emitir',{p_cliente:c.id,p_lote:d.lot,p_monto:num(d.monto),p_fecha_abono:d.fab,p_nro_op:d.op,p_fecha_emision:d.fem,...(d.cuota?{p_cuota:d.cuota}:{}),p_tipo:d.tipo,p_desc:d.desc||null,...(d.ptxt?{p_pag_doc:d.pdoc,p_pag_nombre:d.pnom}:{}),...ovParams(d,draftBoleta({...d,ov:null}))});
   if(r.error){btn.disabled=false;btn.textContent='Emitir boleta';toast(r.error.code==='42501'?'No tienes permiso para emitir.':r.error.code==='PGRST202'?'Falta ejecutar en Supabase el SQL vb_013.':(r.error.message||'No se pudo emitir.'));return}
@@ -1210,7 +1211,7 @@ async function doEmit(btn){
 }
 /* varios depósitos: una boleta por cada uno, en orden; luego se envían a SUNAT */
 async function doEmitVarias(btn,D){
-  clearErrs();if(D.edit&&!ovRead(D.items,true))return;
+  clearErrs();if(D.edit&&!ovRead(D.items))return;
   btn.disabled=true;const c=cliBy(D.cli),ok=[];let err='';
   for(const [i,d] of D.items.entries()){
     btn.textContent='Emitiendo '+(i+1)+' de '+D.items.length+'…';
@@ -2374,6 +2375,7 @@ document.addEventListener('submit',ev=>{
 });
 document.addEventListener('input',ev=>{
   const t=ev.target,k=t.dataset&&t.dataset.actIn;
+  if(t.id&&t.id.startsWith('pv-det-')){pvCuoChk(t);return}
   if(k==='vfq'){V.fq=t.value;V.page=1;render();return}
   if(k==='vcq'){V.cq=t.value;render();return}
   if(k==='vbf'&&t.type!=='date'&&t.tagName!=='SELECT'){V.bf[t.dataset.k]=t.value.trim();V.bpage=1;render();return}
