@@ -1336,7 +1336,7 @@ function openEditAnt(id){
    fld('vz-num',req('Número'),`<input id="vz-num" type="number" min="1" step="1" inputmode="numeric" value="${b.correlativo}">`)+
    fld('vz-fecha',req('Fecha de emisión'),`<input id="vz-fecha" type="date" max="${hoy()}" value="${esc(b.fecha_emision)}">`)+
    fld('vz-tipo',req('Tipo'),`<select id="vz-tipo">${tps}</select>`)+
-   fld('vz-cuota','N.° de cuota',`<select id="vz-cuota">${cq}</select>`,'Solo para el tipo Cuota.')+
+   fld('vz-cuota','N.° de cuota',`<select id="vz-cuota">${cq}</select>`,'Solo para el tipo Cuota.')+`<div id="vz-qprev" class="full" style="grid-column:1/-1"></div>`+
    fld('vz-monto',req('Monto'),`<input id="vz-monto" type="number" min="0" step="0.01" inputmode="decimal" value="${monto!=null?Number(monto):''}">`,'Total del comprobante, en su moneda.')+
    (V.v18?fld('vz-mon',req('Moneda'),`<select id="vz-mon"><option value="PEN" ${bmon==='PEN'?'selected':''}>Soles (S/)</option><option value="USD" ${bmon==='USD'?'selected':''}>Dólares (US$)</option></select>`)+
      fld('vz-eq',`<span id="l-vz-eq">Equivalente en moneda del lote (${lmon==='USD'?'US$':'S/'})</span>`,`<input id="vz-eq" type="number" min="0" step="0.01" inputmode="decimal" value="${b.equiv_lote!=null?Number(b.equiv_lote):''}">`,'Solo si el comprobante está en otra moneda que el lote. Vacío = se usa el tipo de cambio del contrato.'):'')+
@@ -1353,6 +1353,20 @@ function editAntSync(){
   const b=V.bol.find(x=>x.id===$('#mf').dataset.id);if(!b)return;const l=V.lot.find(x=>x.id===b.lote_id);
   const cu=$('#vz-cuota');if(cu){const on=gv('vz-tipo')==='Cuota';cu.disabled=!on;if(!on)cu.value=''}
   const eq=$('#vz-eq');if(eq){const otra=gv('vz-mon')!==(l?lotMon(l):'PEN')&&gv('vz-tipo')!=='Mora';eq.disabled=!otra;if(!otra)eq.value=''}
+  const pv=$('#vz-qprev');if(pv)pv.innerHTML=l?editAntPrev(b,l):'';
+}
+/* al mover un comprobante a otra cuota: cómo quedan la cuota de origen y la de destino (se simula antes de guardar) */
+function editAntPrev(b,l){
+  const tipo=gv('vz-tipo'),nq=tipo==='Cuota'?Number(gv('vz-cuota'))||null:null,oq=b.tipo==='Cuota'?Number(b.cuota_nro)||null:null,m=num(gv('vz-monto'));
+  if(nq===oq&&!(oq&&m>0&&Math.abs(m-Number(b.total))>0.005))return '';
+  const cer=[oq,nq].filter(Boolean).map(n=>qByNro(l.id,n)).find(q=>q&&q.cerrada);
+  if(cer)return `<div class="note warn" style="margin:0">La cuota ${cer.nro} está cerrada. Para mover o cambiar este comprobante, primero ábrela con «Reabrir» en el cronograma.</div>`;
+  const bk={tipo:b.tipo,cuota_nro:b.cuota_nro,total:b.total};
+  Object.assign(b,{tipo:tipo||b.tipo,cuota_nro:nq,total:m>0&&tipo!=='Gratuito'?m:b.total});let E;try{E=cuotasEstado(l.id)}finally{Object.assign(b,bk)}
+  const ln=n=>{const e=E.find(x=>Number(x.q.nro)===n);if(!e)return '';const cuo=Number(e.q.monto);
+    return `<li>Cuota ${n}: ${e.pagada?`<b>pagada</b> (${lm(l,e.pag)})`:e.pag>0.005?`queda <b>incompleta</b> con ${lm(l,e.pag)} de ${lm(l,cuo)}${n!==nq&&qCerrable(e)?' · podrás usar «Cerrar cuota» en el cronograma':''}`:`queda <b>sin pagos</b> (${lm(l,cuo)})`}</li>`};
+  const L=[...new Set([oq,nq].filter(Boolean))].sort((x,y)=>x-y).map(ln).join('');
+  return L?`<div class="hint" style="margin:0"><b>Así quedará el cronograma:</b><ul style="margin:4px 0 0;padding-left:18px">${L}</ul></div>`:'';
 }
 async function saveEditAnt(){
   clearErrs();const f=$('#mf'),id=f.dataset.id,b=V.bol.find(x=>x.id===id);if(!b)return;
@@ -1368,6 +1382,9 @@ async function saveEditAnt(){
   const eqEl=$('#vz-eq'),eq=eqEl&&!eqEl.disabled?gv('vz-eq'):'';
   if(eq&&!(num(eq)>0))bad('vz-eq','Escribe un monto mayor que 0 o déjalo vacío.');
   if(mot.length<5)bad('vz-mot','Escribe el motivo del cambio (al menos 5 caracteres).');
+  {const nq=tipo==='Cuota'?Number(gv('vz-cuota'))||null:null,oq=b.tipo==='Cuota'?Number(b.cuota_nro)||null:null;
+   if(nq!==oq||(oq&&Math.abs(m-Number(b.total))>0.005)||tipo!==b.tipo){const cer=[oq,nq].filter(Boolean).map(n=>qByNro(b.lote_id,n)).find(q=>q&&q.cerrada);
+    if(cer)bad('vz-cuota','La cuota '+cer.nro+' está cerrada: primero ábrela con «Reabrir» en el cronograma.')}}
   if(!ok)return;
   const p={serie,numero:nro,fecha:fe,tipo,monto:m,cuota:tipo==='Cuota'?(gv('vz-cuota')||''):'',fecha_abono:fab,nro_op:U(gv('vz-op')),detalle:T(gv('vz-det')),comentario:T(gv('vz-com'))};
   if($('#vz-comp'))p.comprobante=gv('vz-comp');
@@ -1377,7 +1394,10 @@ async function saveEditAnt(){
     &&(!$('#vz-comp')||p.comprobante===(b.comprobante||'Boleta'))&&(!$('#vz-mon')||(p.moneda===(b.moneda||'PEN')&&String(p.equiv_lote)===String(b.equiv_lote!=null?Number(b.equiv_lote):'')))&&(!$('#vz-des')||p.desistida===!!b.desistida);
   if(same){toast('No cambiaste ningún dato.');return}
   const r=await busy(f,()=>sb.rpc('vb_editar_anterior',{p_id:id,p,p_motivo:mot}),'vb_020');if(!r)return;
-  await loadAll();closeModal();toast('Comprobante corregido. El cambio quedó en el historial.');
+  const oq0=b.tipo==='Cuota'?Number(b.cuota_nro)||null:null,lid0=b.lote_id;
+  await loadAll();closeModal();
+  const eo=oq0&&String(p.cuota)!==String(oq0)?cuotasEstado(lid0).find(e=>Number(e.q.nro)===oq0):null;
+  toast(eo&&qCerrable(eo)?'Comprobante movido. La cuota '+oq0+' quedó incompleta: puedes usar «Cerrar cuota» en el cronograma.':'Comprobante corregido. El cambio quedó en el historial.');
 }
 /* boletas anteriores: ya emitidas en SUNAT (antes de este sistema). Cuentan para lo pagado y el cronograma; no se reenvían */
 function openAnt(){
