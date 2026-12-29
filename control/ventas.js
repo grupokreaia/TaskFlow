@@ -1355,18 +1355,29 @@ function editAntSync(){
   const eq=$('#vz-eq');if(eq){const otra=gv('vz-mon')!==(l?lotMon(l):'PEN')&&gv('vz-tipo')!=='Mora';eq.disabled=!otra;if(!otra)eq.value=''}
   const pv=$('#vz-qprev');if(pv)pv.innerHTML=l?editAntPrev(b,l):'';
 }
+/* comprobantes anteriores del lote que hoy están en una cuota distinta de la anotada (o sin cuota, «en orden»):
+   antes de mover uno, se fijan a la cuota donde ya están, para que ninguno suba solo a llenar el hueco */
+/* cuota donde está hoy un comprobante de cuota: la anotada o, si va «en orden», la primera que cubre */
+const qDeBol=b=>{if(b.tipo!=='Cuota')return null;const e=cuotasEstado(b.lote_id).find(e=>e.refs.includes(b.id));return e?Number(e.q.nro):Number(b.cuota_nro)||null};
+function pinsAnt(b){
+  const E=cuotasEstado(b.lote_id),out=[];
+  V.bol.filter(x=>x.lote_id===b.lote_id&&x.id!==b.id&&x.externa&&!x.anulada&&!x.desistida&&x.tipo==='Cuota').forEach(x=>{
+    const e=E.find(e=>e.refs.includes(x.id));if(e&&Number(e.q.nro)!==Number(x.cuota_nro))out.push([x,Number(e.q.nro)])});
+  return out;
+}
 /* al mover un comprobante a otra cuota: cómo quedan la cuota de origen y la de destino (se simula antes de guardar) */
 function editAntPrev(b,l){
-  const tipo=gv('vz-tipo'),nq=tipo==='Cuota'?Number(gv('vz-cuota'))||null:null,oq=b.tipo==='Cuota'?Number(b.cuota_nro)||null:null,m=num(gv('vz-monto'));
-  if(nq===oq&&!(oq&&m>0&&Math.abs(m-Number(b.total))>0.005))return '';
+  const tipo=gv('vz-tipo'),nq=tipo==='Cuota'?Number(gv('vz-cuota'))||null:null,oq0=b.tipo==='Cuota'?Number(b.cuota_nro)||null:null,oq=qDeBol(b),m=num(gv('vz-monto'));
+  if(nq===oq0&&!(oq&&m>0&&Math.abs(m-Number(b.total))>0.005))return '';
   const cer=[oq,nq].filter(Boolean).map(n=>qByNro(l.id,n)).find(q=>q&&q.cerrada);
   if(cer)return `<div class="note warn" style="margin:0">La cuota ${cer.nro} está cerrada. Para mover o cambiar este comprobante, primero ábrela con «Reabrir» en el cronograma.</div>`;
-  const bk={tipo:b.tipo,cuota_nro:b.cuota_nro,total:b.total};
-  Object.assign(b,{tipo:tipo||b.tipo,cuota_nro:nq,total:m>0&&tipo!=='Gratuito'?m:b.total});let E;try{E=cuotasEstado(l.id)}finally{Object.assign(b,bk)}
+  const pins=pinsAnt(b),bk={tipo:b.tipo,cuota_nro:b.cuota_nro,total:b.total},pk=pins.map(([x])=>x.cuota_nro);
+  pins.forEach(([x,n])=>x.cuota_nro=n);
+  Object.assign(b,{tipo:tipo||b.tipo,cuota_nro:nq,total:m>0&&tipo!=='Gratuito'?m:b.total});let E;try{E=cuotasEstado(l.id)}finally{Object.assign(b,bk);pins.forEach(([x],i)=>x.cuota_nro=pk[i])}
   const ln=n=>{const e=E.find(x=>Number(x.q.nro)===n);if(!e)return '';const cuo=Number(e.q.monto);
     return `<li>Cuota ${n}: ${e.pagada?`<b>pagada</b> (${lm(l,e.pag)})`:e.pag>0.005?`queda <b>incompleta</b> con ${lm(l,e.pag)} de ${lm(l,cuo)}${n!==nq&&qCerrable(e)?' · podrás usar «Cerrar cuota» en el cronograma':''}`:`queda <b>sin pagos</b> (${lm(l,cuo)})`}</li>`};
   const L=[...new Set([oq,nq].filter(Boolean))].sort((x,y)=>x-y).map(ln).join('');
-  return L?`<div class="hint" style="margin:0"><b>Así quedará el cronograma:</b><ul style="margin:4px 0 0;padding-left:18px">${L}</ul></div>`:'';
+  return L?`<div class="hint" style="margin:0"><b>Así quedará el cronograma:</b><ul style="margin:4px 0 0;padding-left:18px">${L}</ul>${pins.length?`<div>Los otros ${pins.length} comprobante${pins.length>1?'s':''} del lote se quedan en la cuota donde ya están (queda en el historial).</div>`:''}</div>`:'';
 }
 async function saveEditAnt(){
   clearErrs();const f=$('#mf'),id=f.dataset.id,b=V.bol.find(x=>x.id===id);if(!b)return;
@@ -1393,8 +1404,11 @@ async function saveEditAnt(){
   const same=serie===b.serie&&nro===b.correlativo&&fe===b.fecha_emision&&tipo===b.tipo&&m===Number(b.tipo==='Gratuito'?b.valor_ref:b.total)&&String(p.cuota)===String(b.cuota_nro||'')&&fab===ab.fecha_abono&&p.nro_op===U(ab.nro_operacion||'')&&U(p.detalle)===U(b.prod_descripcion||'')&&U(p.comentario)===U(b.comentario||'')
     &&(!$('#vz-comp')||p.comprobante===(b.comprobante||'Boleta'))&&(!$('#vz-mon')||(p.moneda===(b.moneda||'PEN')&&String(p.equiv_lote)===String(b.equiv_lote!=null?Number(b.equiv_lote):'')))&&(!$('#vz-des')||p.desistida===!!b.desistida);
   if(same){toast('No cambiaste ningún dato.');return}
-  const r=await busy(f,()=>sb.rpc('vb_editar_anterior',{p_id:id,p,p_motivo:mot}),'vb_020');if(!r)return;
-  const oq0=b.tipo==='Cuota'?Number(b.cuota_nro)||null:null,lid0=b.lote_id;
+  const mueve=String(p.cuota)!==String(b.tipo==='Cuota'?(b.cuota_nro||''):'')||(b.tipo==='Cuota'&&m!==Number(b.total));
+  const pins=mueve?pinsAnt(b):[];
+  const r=await busy(f,async()=>{for(const [x,n] of pins){const e=await sb.rpc('vb_editar_anterior',{p_id:x.id,p:{cuota:String(n)},p_motivo:'Se fija en la cuota '+n+', donde ya estaba, al mover '+bolNum(b)});if(e.error)return e}
+    return sb.rpc('vb_editar_anterior',{p_id:id,p,p_motivo:mot})},'vb_020');if(!r)return;
+  const oq0=qDeBol(b),lid0=b.lote_id;
   await loadAll();closeModal();
   const eo=oq0&&String(p.cuota)!==String(oq0)?cuotasEstado(lid0).find(e=>Number(e.q.nro)===oq0):null;
   toast(eo&&qCerrable(eo)?'Comprobante movido. La cuota '+oq0+' quedó incompleta: puedes usar «Cerrar cuota» en el cronograma.':'Comprobante corregido. El cambio quedó en el historial.');
