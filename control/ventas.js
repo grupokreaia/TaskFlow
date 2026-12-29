@@ -64,7 +64,7 @@ st.textContent=`
 .vb-dep-add{display:flex;align-items:center;gap:12px;margin:2px 0 6px}
 .vb-dep-add::before,.vb-dep-add::after{content:'';flex:1;border-top:1px dashed var(--line)}
 .vb-dep-btn{display:inline-flex;align-items:center;gap:8px;border:1.5px solid var(--accent);color:var(--accent);background:transparent;border-radius:999px;padding:8px 18px;font:inherit;font-weight:600;cursor:pointer}
-.vb-dep-btn span{font-size:1.15em}.vb-dep-btn:disabled{opacity:.45;cursor:not-allowed}
+.vb-dep-btn span{font-size:1.15em}.vb-dep-lim{display:none;font-size:13px;font-weight:600;color:var(--warn);background:var(--warn-bg,transparent);border:1px solid var(--warn);border-radius:999px;padding:6px 14px;text-align:center}.vb-dep-add.lim .vb-dep-btn{display:none}.vb-dep-add.lim .vb-dep-lim{display:inline-block}.vb-dep-btn:disabled{opacity:.45;cursor:not-allowed}
 .vb-cnt{display:inline-block;min-width:26px;padding:1px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);text-align:center;font-weight:600}
 .vb-cnt.warn{color:var(--bad);border-color:var(--bad)}
 .vb-qsum,.vb-qcnt{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px}
@@ -895,7 +895,7 @@ function openEmit(d){
    fld('ve-op',req('Número de operación'),`<input id="ve-op" value="${esc(d.op||'')}" autocomplete="off" style="text-transform:uppercase">`,'<span id="h-ve-op">Como figura en el voucher del banco.</span>')+
    fld('ve-link',req('Enlace del comprobante (Drive)'),`<input id="ve-link" type="url" inputmode="url" value="${esc(d.link||'')}" autocomplete="off" placeholder="https://drive.google.com/…">`,LINK_H)+
    `<div class="full" id="ve-deps" style="grid-column:1/-1">${depHtml(d.deps||[])}</div>`+
-   `<div class="full vb-dep-add" id="ve-dep-add-box" style="grid-column:1/-1"><button type="button" class="vb-dep-btn" data-act="v-dep-add"><span aria-hidden="true">⊕</span> Agregar depósito (<span id="ve-dep-n">${1+(d.deps||[]).length}</span>/5)</button></div>`+
+   `<div class="full vb-dep-add" id="ve-dep-add-box" style="grid-column:1/-1"><button type="button" class="vb-dep-btn" data-act="v-dep-add"><span aria-hidden="true">⊕</span> Agregar depósito</button><span class="vb-dep-lim" role="status">Llegaste al límite de ${DEP_MAX} depósitos por boleta.</span></div>`+
    fld('ve-fem',req('Fecha de emisión'),`<input id="ve-fem" type="date" min="${addDays(h,-6)}" max="${h}" value="${esc(d.fem||h)}">`,'Hoy por defecto. Hasta 7 días atrás (plazo de envío a SUNAT).')+
    `<div class="fld full"><label class="checks" style="gap:8px"><input type="checkbox" id="ve-otro" style="width:auto" ${d.otro?'checked':''}><span>Paga otra persona</span></label></div>`+
    `<div id="ve-otro-box" style="display:contents">`+
@@ -938,7 +938,7 @@ function emitSync(changed){
   const box=$('#ve-dup-box');if(box){box.hidden=!(dup&&dup.length);box.style.display=box.hidden?'none':''}
 }
 /* depósitos adicionales (hasta 5 en total): cada uno con su comprobante y su propia boleta */
-const DEP_MAX=5;
+const DEP_MAX=15;
 function depHtml(L){
   return L.map((x,i)=>{const k=i+2;return `<div class="vb-dep" data-i="${k}"><div class="vb-dep-h"><b>Depósito ${k}</b><button type="button" class="btn sm" data-act="v-dep-del" data-id="${k}">Quitar</button></div><div class="vb-dep-g">`+
    fld('ve-m'+k,req('Monto (S/)'),`<input id="ve-m${k}" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(x.monto||'')}">`)+
@@ -947,7 +947,9 @@ function depHtml(L){
    fld('ve-l'+k,req('Enlace del comprobante (Drive)'),`<input id="ve-l${k}" type="url" inputmode="url" value="${esc(x.link||'')}" autocomplete="off" placeholder="https://drive.google.com/…">`)+`</div></div>`}).join('');
 }
 function depVals(){return [...document.querySelectorAll('#ve-deps .vb-dep')].map(b=>{const k=b.dataset.i;return {monto:gv('ve-m'+k),fab:gv('ve-f'+k),op:U(gv('ve-o'+k)),link:gv('ve-l'+k)}})}
-function depSet(L){const b=$('#ve-deps');if(b)b.innerHTML=depHtml(L);const n=$('#ve-dep-n');if(n)n.textContent=1+L.length;const ab=$('#ve-dep-add-box button');if(ab)ab.disabled=L.length>=DEP_MAX-1}
+function depSet(L){const b=$('#ve-deps');if(b)b.innerHTML=depHtml(L);depLim(L.length)}
+/* al llegar al máximo de depósitos el botón desaparece y queda el aviso en amarillo */
+function depLim(n){const bx=$('#ve-dep-add-box');if(bx)bx.classList.toggle('lim',n>=DEP_MAX-1)}
 /* «Paga otra persona»: muestra sus datos; el nombre se rotula según sea DNI o RUC */
 function payerSync(p){
   const on=$('#'+p+'-otro')&&$('#'+p+'-otro').checked,b=$('#'+p+'-otro-box');if(b)b.style.display=on?'contents':'none';
@@ -968,7 +970,7 @@ function tipoSync(l,changed){
   const mi=$('#ve-monto'),saldo=l?Math.max(0,Number(l.precio)-abonado(l.id)):0,ht=$('#h-ve-tipo');
   show('ve-cuota',t==='Cuota');show('ve-desc',t==='Dacion');show('ve-fab',t!=='Gratuito');show('ve-op',t!=='Gratuito');show('ve-link',true);
   {const multi=t==='Cuota'||t==='Separacion'||t==='Inicial',ab=$('#ve-dep-add-box'),db=$('#ve-deps');if(ab)ab.style.display=multi?'':'none';if(db){db.style.display=multi?'':'none';if(!multi&&db.innerHTML)depSet([])}
-   const ab2=$('#ve-dep-add-box button');if(ab2)ab2.disabled=depVals().length>=DEP_MAX-1}
+   depLim(depVals().length)}
   lab('ve-op',t==='Dacion'?'Número de operación (opcional)':req('Número de operación'));
   lab('ve-monto',t==='Gratuito'?'Valor referencial (S/)':t==='Contado'?req('Monto al contado (S/)'):req('Monto del abono (S/)'));
   if(mi){const fijo=t==='Contado'||t==='Gratuito';mi.readOnly=fijo;mi.style.background=fijo?'var(--bg2,#f1f3f2)':'';
