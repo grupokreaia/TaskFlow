@@ -999,7 +999,7 @@ function repartir(precio,cuotas,pagos){
     /* pago parcial: si no alcanza para la cuota que toca, se abona a esa misma cuota (queda Incompleta) */
     if(last<0&&i<n&&x>0.001){adj[i]-=x;pag[i]+=x;addR(i,ref);x=0;if(!libre(i))fpag[i]=fp}
     /* lo que sobra se suma como pagado a la última cuota cubierta (p. ej. cuota 5 = 1500) y baja las ÚLTIMAS cuotas pendientes */
-    const x0=x;let k=n-1;while(x>0.001&&k>=i){if(!libre(k)){k--;continue}const t2=Math.min(adj[k],x);adj[k]-=t2;red[k]+=t2;x-=t2;if(t2>0.001&&k!==last)addR(k,ref);if(!libre(k)){fpag[k]=fp;k--}}
+    const x0=x;let k=n-1;while(x>0.001&&k>=i){if(!libre(k)){k--;continue}const t2=Math.min(adj[k],x);adj[k]-=t2;red[k]+=t2;x-=t2;/* no se agrega la boleta a esas cuotas: solo se lista en la suya */if(!libre(k)){fpag[k]=fp;k--}}
     if(x0-x>0.001){const tgt=last>=0?last:i<n?i:-1;if(tgt>=0)pag[tgt]+=x0-x}
     if(!pre&&x>0.001){const t=Math.min(ini,x);ini-=t;x-=t}});
   return cuotas.map((q,i)=>({q,aj:Math.round(Math.max(0,adj[i])*100)/100,pagada:adj[i]<=0.001,pag:Math.round(pag[i]*100)/100,refs:refs[i],fpag:fpag[i],cuo:Math.round(Math.max(0,Number(q.monto)-red[i])*100)/100}));
