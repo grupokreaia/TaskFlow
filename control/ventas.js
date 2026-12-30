@@ -1001,7 +1001,9 @@ function repartir(precio,cuotas,pagos){
     /* lo que sobra se suma como pagado a la última cuota cubierta (p. ej. cuota 5 = 1500) y baja las ÚLTIMAS cuotas pendientes */
     const x0=x;let k=n-1;while(x>0.001&&k>=i){if(!libre(k)){k--;continue}const t2=Math.min(adj[k],x);adj[k]-=t2;red[k]+=t2;x-=t2;/* no se agrega la boleta a esas cuotas: solo se lista en la suya */if(!libre(k)){fpag[k]=fp;k--}}
     if(x0-x>0.001){const tgt=last>=0?last:i<n?i:-1;if(tgt>=0)pag[tgt]+=x0-x}
-    if(!pre&&x>0.001){const t=Math.min(ini,x);ini-=t;x-=t}});
+    if(!pre&&x>0.001){const t=Math.min(ini,x);ini-=t;x-=t}
+    /* pagado de más sin cuotas que rebajar: se cuenta en su cuota para que no se pierda del total */
+    if(x>0.001&&last>=0)pag[last]+=x});
   return cuotas.map((q,i)=>({q,aj:Math.round(Math.max(0,adj[i])*100)/100,pagada:adj[i]<=0.001,pag:Math.round(pag[i]*100)/100,refs:refs[i],fpag:fpag[i],cuo:Math.round(Math.max(0,Number(q.monto)-red[i])*100)/100}));
 }
 const fAbono=b=>{const a=V.abo.find(x=>x.id===b.abono_id);return a&&a.fecha_abono||b.fecha_emision};
@@ -1676,7 +1678,8 @@ function cronFull(lid){
   const m2=v=>Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   /* restante: lo que falta del monto financiado después de cada cuota. Resta lo realmente pagado en esa cuota
      (con su adicional) y, en las que faltan, lo que queda por pagar; así se actualiza con cada pago */
-  const ded=E.map(e=>e.pag+(e.pagada?0:e.aj)),tot=E.reduce((a,e)=>a+Number(e.q.monto),0);let acu=0;
+  /* restante = restante de la cuota anterior − lo pagado en esta cuota (lo que aún falta no se descuenta) */
+  const ded=E.map(e=>e.pag),tot=E.reduce((a,e)=>a+Number(e.q.monto),0);let acu=0;
   const rest=ded.map(d=>{acu+=d;return Math.max(0,Math.round((tot-acu)*100)/100)});
   const PR=new Set(porRegistrar(lid).map(e=>e.q.id)),S_=SIM(lotMon(V.lot.find(x=>x.id===lid))).trim(),M=moraLote(lid),MV=V.v19&&M.tar!=null;
   const rows=E.map((e,i)=>{const q=e.q,st=cuotaEst(q),ad=e.pag-Number(q.monto),B=e.refs.map(id=>V.bol.find(b=>b.id===id)).filter(Boolean);
@@ -1686,7 +1689,7 @@ function cronFull(lid){
     return `<tr class="${G_&&q.parte===1&&i>0?'vb-g1':''}${G_?' vb-pt':''}"><td class="n" data-l="N.° de cuota"><b>${q.grupo||q.nro}</b>${G_?`<span class="small">parte ${q.parte} de ${G_.length}</span>`:''}</td><td class="n" data-l="Vence">${fdate(q.fecha_venc)}</td>
      <td class="n" data-l="Monto de cuota">${m2(e.cuo)}${gE?`<span class="small">cuota ${m2(gE.reduce((a,x)=>a+x.cuo,0))}</span>`:''}</td>
      <td class="n" data-l="Pagado">${e.pag>0.005?m2(e.pag):'–'}</td>
-     <td class="n" data-l="Restante">${m2(rest[i])}</td><td data-l="Estado">${!e.pagada&&e.pag>0.005?`<span class="pill a">Incompleta</span>${st==='Vencida'?' <span class="pill c">Vencida</span>':''}<span class="small">faltan ${m2(e.aj)}</span>`:`<span class="pill ${CEST[st]}">${st}</span>`}${PR.has(q.id)?'<span class="small" style="color:var(--bad)">boleta por registrar</span>':''}${qCerrTxt(q,m2)}${qCerrBtn(e)}${gE?(n_=>`<span class="small" style="color:${n_===gE.length?'var(--ok)':'inherit'}">Cuota ${q.grupo}: ${n_===gE.length?'pagada':n_+' de '+gE.length+' partes'}</span>`)(gE.filter(x=>x.pagada).length):''}</td>
+     <td class="n" data-l="Restante">${m2(rest[i])}</td><td data-l="Estado">${!e.pagada&&e.pag>0.005?`<span class="pill a" title="Faltan ${m2(e.aj)} para completar esta cuota">Incompleta</span>${st==='Vencida'?' <span class="pill c">Vencida</span>':''}`:`<span class="pill ${CEST[st]}">${st}</span>`}${PR.has(q.id)?'<span class="small" style="color:var(--bad)">boleta por registrar</span>':''}${e.pagada&&!(e.pag>0.005)&&!e.refs.length&&e.cuo<Number(q.monto)-0.005?'<span class="small">cubierta con los adicionales de otras cuotas</span>':''}${qCerrTxt(q,m2)}${qCerrBtn(e)}${gE?(n_=>`<span class="small" style="color:${n_===gE.length?'var(--ok)':'inherit'}">Cuota ${q.grupo}: ${n_===gE.length?'pagada':n_+' de '+gE.length+' partes'}</span>`)(gE.filter(x=>x.pagada).length):''}</td>
      <td class="n" data-l="Pagada el">${e.pagada?(e.fpag?fdate(e.fpag):'<span class="small">antes del sistema</span>'):'–'}</td>
      <td class="n" data-l="Comprobantes">${nB?(nC<nB?`<span class="vb-cnt warn" title="Falta${nB-nC>1?'n':''} ${nB-nC} comprobante${nB-nC>1?'s':''}">${nC} de ${nB}</span>`:`<span class="vb-cnt">${nC}</span>`):'–'}</td><td class="n" data-l="Boletas">${nB?`<span class="vb-cnt">${nB}</span>`:'–'}</td>
      ${MV?(x_=>`<td class="n" data-l="Mora (S/)">${x_&&x_.dias?`<b style="color:${x_.mora>0?'var(--bad)':'inherit'}">${m2(x_.mora)}</b><span class="small">${x_.dias} d${x_.corre?' y sigue':''}${x_.ex?' · −'+x_.ex+' d exentos':''}</span>${x_.sol?'<span class="small" style="color:var(--hi)">'+x_.sol+' d por autorizar</span>':''}${x_.dias-x_.ex-x_.sol>0?`<button type="button" class="btn sm ghost" data-act="v-exe" data-id="${q.id}">Exentar</button>`:''}`:'–'}</td>`)(M.C.find(c=>c.q.id===q.id)):''}
@@ -1698,10 +1701,11 @@ function cronFull(lid){
 /* «Cerrar cuota» (vb_022): una cuota pagada de menos SOLO con boletas anteriores se da por pagada con lo abonado;
    lo que faltó pasa a la última cuota (las demás no cambian). Se puede reabrir */
 function qCerrable(e){
-  const q=e.q,lid=q.lote_id;if(!V.v22||e.pagada||!(e.pag>0.005)||q.cerrada)return false;
+  /* cualquier cuota incompleta ya vencida (no las futuras), con boletas anteriores o emitidas, salvo la última */
+  const q=e.q,lid=q.lote_id;if(!V.v22||e.pagada||!(e.pag>0.005)||q.cerrada||String(q.fecha_venc)>hoy())return false;
   const last=V.cuo.filter(x=>x.lote_id===lid).reduce((a,x)=>!a||x.nro>a.nro?x:a,null);if(!last||last.id===q.id)return false;
   const B=V.bol.filter(b=>b.lote_id===lid&&!b.anulada&&qNb(b)===Number(q.nro));
-  return B.length>0&&B.every(b=>b.externa);
+  return B.length>0;
 }
 const qCerrBtn=e=>qCerrable(e)?`<button type="button" class="btn sm" data-act="v-qcerrar" data-id="${e.q.id}" title="Dar la cuota por pagada con lo abonado; lo que falta pasa a la última cuota">Cerrar cuota</button>`:'';
 const qCerrTxt=(q,m2)=>q.cerrada?`<span class="small" style="color:var(--ink2)"><span title="Cerrada${q.cerrada_nom?' por '+esc(q.cerrada_nom):''}: se pagó ${m2(q.monto)} y lo que faltó pasó a la última cuota">Cerrada · era ${m2(q.monto_original)}</span> <button type="button" class="lk" data-act="v-qreabrir" data-id="${q.id}">Reabrir</button></span>`:'';
@@ -1710,7 +1714,7 @@ function openCerrar(qid,reabrir){
   const last=V.cuo.filter(x=>x.lote_id===lid).sort((a,b)=>b.nro-a.nro)[0],qn=qLbl(q).toLowerCase(),ln=qLbl(last).toLowerCase();closePop();
   const dif=reabrir?Number(q.monto_original)-Number(q.monto):Number(q.monto)-e.pag;
   const body=`<dl class="dl full" style="grid-column:1/-1"><dt>Lote</dt><dd>${esc(projCod(l.proyecto_id))} · ${esc(loteTxt(l))}</dd>
-   <dt>${esc(qLbl(q))}</dt><dd>${reabrir?`cerrada con <b>${lm(l,q.monto)}</b> · vuelve a <b>${lm(l,q.monto_original)}</b>`:`cuota de <b>${lm(l,q.monto)}</b> · pagado con boletas anteriores <b>${lm(l,e.pag)}</b>`}</dd>
+   <dt>${esc(qLbl(q))}</dt><dd>${reabrir?`cerrada con <b>${lm(l,q.monto)}</b> · vuelve a <b>${lm(l,q.monto_original)}</b>`:`cuota de <b>${lm(l,q.monto)}</b> · pagado <b>${lm(l,e.pag)}</b>`}</dd>
    <dt>${esc(qLbl(last))} (última)</dt><dd><b>${lm(l,last.monto)}</b> → <b>${lm(l,Number(last.monto)+(reabrir?-dif:dif))}</b></dd></dl>
    <p class="note full" style="grid-column:1/-1;margin:0">${reabrir?`La ${esc(qn)} vuelve a pedir ${lm(l,q.monto_original)} y la ${esc(ln)} baja ${lm(l,dif)}.`:`La ${esc(qn)} queda <b>pagada con ${lm(l,e.pag)}</b>. Los ${lm(l,dif)} que faltaron se suman a la ${esc(ln)}. Las demás cuotas no cambian. Queda en el historial y se puede reabrir.`}</p>`;
   openModal(reabrir?'Reabrir cuota':'Cerrar cuota',body,`<button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">${reabrir?'Reabrir cuota':'Cerrar cuota'}</button>`);
@@ -1765,7 +1769,9 @@ async function fijarTodas(btn){
 }
 async function saveCerrar(){
   const f=$('#mf'),qid=f.dataset.id,re=f.dataset.op==='r',q=V.cuo.find(x=>x.id===qid);if(!q)return;
-  const r=await busy(f,()=>re?sb.rpc('vb_cuota_reabrir',{p_cuota:qid}):sb.rpc('vb_cuota_cerrar',{p_cuota:qid,p_pagado:Number(f.dataset.pag)}),'vb_022');if(!r)return;
+  const r=await busy(f,async()=>{const x=await (re?sb.rpc('vb_cuota_reabrir',{p_cuota:qid}):sb.rpc('vb_cuota_cerrar',{p_cuota:qid,p_pagado:Number(f.dataset.pag)}));
+    /* sin vb_024 el servidor solo cierra cuotas pagadas con boletas anteriores */
+    if(x.error&&/anteriores|emitidas/i.test(x.error.message||''))x.error={code:'PGRST204'};return x},re?'vb_022':'vb_024');if(!r)return;
   V.cuo=V.cuo.filter(x=>x.lote_id!==q.lote_id).concat(r||[]);closeModal();toast(re?'Cuota reabierta':'Cuota cerrada: lo que faltó pasó a la última cuota');render();
 }
 /* cronograma de un lote con cuotas en partes: una fila por cuota con sus partes dentro;
